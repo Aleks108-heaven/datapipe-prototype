@@ -244,37 +244,43 @@ def _tags_in(prs):
 def _fill_tags(prs, make, words, more):
     """Put the run's figures where the design asks for them. A tag that cannot be filled stops the whole thing: a presentation with a tag left in
     it, or with a table cut short, is worse than none."""
+    # What the design asks for is read off the design before anything is put into it: what comes from the data is never searched for tags.
+    boxes = []
     for number, slide in enumerate(prs.slides, start=1):
+        own = []                                                     # the frames that are the design's words
         for shape, grouped in list(_shapes(slide.shapes)):
-            if not shape.has_text_frame:
-                continue
-            found = _BOX_TAG.fullmatch(shape.text_frame.text.strip())
-            if not found:
-                continue
-            if grouped:
-                raise DataPipeError(f"slide {number} of the design: a table or chart tag cannot be inside a group; ungroup it")
-            box = (shape.left, shape.top, shape.width, shape.height)
-            if None in box:
-                raise DataPipeError(f"slide {number} of the design: the box with the tag has no size; draw it as a text box")
-            table = make(parse_spec(found.group(2)))
-            shape._element.getparent().remove(shape._element)
-            if found.group(1) == "chart":
-                if not table["chart"] or not _draw_chart(prs, slide, box, table["chart"], more):
-                    raise DataPipeError(f"slide {number} of the design: there is nothing to draw a chart of for its tag")
-            else:
-                _table_in_box(prs, slide, box, table, number)
-        for frame in _frames(slide):
+            found = _BOX_TAG.fullmatch(shape.text_frame.text.strip()) if shape.has_text_frame else None
+            if found:
+                if grouped:
+                    raise DataPipeError(f"slide {number} of the design: a table or chart tag cannot be inside a group; ungroup it")
+                boxes.append((number, slide, shape, found))
+            elif shape.has_text_frame:
+                own.append(shape.text_frame)
+            elif shape.has_table:
+                own += [cell.text_frame for row in shape.table.rows for cell in row.cells]
+        for frame in own:
             for paragraph in frame.paragraphs:
                 text = _paragraph_text(paragraph)
                 if not _ANY_TAG.search(text):
                     continue
-                new = _WORD_TAG.sub(lambda m: _clean(words[m.group(1)]), text)
-                if _ANY_TAG.search(_WORD_TAG.sub("", text)):
+                unknown = _ANY_TAG.search(_WORD_TAG.sub("", text))
+                if unknown:
                     raise DataPipeError(f"slide {number} of the design has a tag that is not known or not alone in its box: "
-                                        f"{_ANY_TAG.search(_WORD_TAG.sub('', text)).group(0)[:80]}")
-                paragraph.runs[0].text = new                          # PowerPoint may split a tag between runs; the first keeps the look
-                for spare in paragraph.runs[1:]:
+                                        f"{unknown.group(0)[:80]}")
+                paragraph.runs[0].text = _WORD_TAG.sub(lambda m: _clean(words[m.group(1)]), text)    # the first run keeps the look
+                for spare in paragraph.runs[1:]:                                                     # PowerPoint may split a tag
                     spare._r.getparent().remove(spare._r)
+    for number, slide, shape, found in boxes:
+        box = (shape.left, shape.top, shape.width, shape.height)
+        if None in box:
+            raise DataPipeError(f"slide {number} of the design: the box with the tag has no size; draw it as a text box")
+        table = make(parse_spec(found.group(2)))
+        shape._element.getparent().remove(shape._element)
+        if found.group(1) == "chart":
+            if not table["chart"] or not _draw_chart(prs, slide, box, table["chart"], more):
+                raise DataPipeError(f"slide {number} of the design: there is nothing to draw a chart of for its tag")
+        else:
+            _table_in_box(prs, slide, box, table, number)
 
 
 def _table_in_box(prs, slide, box, table, number):
@@ -355,21 +361,23 @@ def from_run(run, doc, specs, *, language="en", template=None):
     tables = [make(spec) for spec in specs]
     counts = doc.get("counts") or {}
     lines = [say(f"{counts.get('valid', 0)} of {counts.get('rows_total', 0)} rows passed every check"), str(doc.get("run_id", ""))]
+    warning = ""
     if doc.get("status") == "PENDING_SIGNOFF" and not (run / "signoff.json").is_file():
-        lines.insert(0, say("NOT YET SIGNED by a second person"))
+        warning = say("NOT YET SIGNED by a second person")
+        lines.insert(0, warning)
     name = (doc.get("source") or {}).get("name") or "datapipe"
     words = {"file": name, "date": str(doc.get("run_id", ""))[:8], "run": doc.get("run_id", ""), "rows": counts.get("rows_total", 0),
              "valid": counts.get("valid", 0), "set_aside": counts.get("quarantined", 0)}
     if len(words["date"]) == 8:
         words["date"] = f"{words['date'][6:]}.{words['date'][4:6]}.{words['date'][:4]}"
-    return build(tables, title=name, subtitle=" · ".join(lines), template=template, tags=(make, words),
+    return build(tables, title=name, subtitle=" · ".join(lines), template=template, tags=(make, words), warning=warning,
                  more_values=say(f"the chart shows the first {MAX_CHART_POINTS} values; the table has all of them"))
 
 
 _PLAIN_TITLES = {"describe": "Average, median and spread of the numbers", "correlation": "Which numbers move together (correlation)"}
 
 
-def build(tables, *, title, subtitle, template=None, more_values="", tags=None):
+def build(tables, *, title, subtitle, template=None, more_values="", tags=None, warning=""):
     """tables: [{"title", "subtitle", "columns", "rows", "notes", "chart"}] with every word already in the language of the reader, all plain text.
     template: the bytes of a .pptx to take the design from (its own slides stay, in front). Returns the bytes of the presentation."""
     try:
@@ -410,6 +418,10 @@ def build(tables, *, title, subtitle, template=None, more_values="", tags=None):
             _table_slides(prs, table["title"], table.get("subtitle") or "", table["columns"], table["rows"], table.get("notes") or [])
             if table.get("chart"):
                 _chart_slide(prs, table["title"], table["chart"], more_values)
+        # A design with tags has no title slide of ours to carry the warning: it goes onto every slide.
+        if tagged and warning:
+            for slide in prs.slides:
+                _text_box(slide, prs.slide_width // 20, 0, prs.slide_width * 9 // 10, prs.slide_height // 16, [warning], 14)
         out = io.BytesIO()
         prs.save(out)
         return out.getvalue()

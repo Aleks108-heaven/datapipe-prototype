@@ -201,3 +201,19 @@ def test_a_table_that_does_not_fit_is_not_cut(made):
     run, doc = made
     with pytest.raises(DataPipeError, match="does not fit"):
         deck.from_run(run, doc, [], template=design_with("{{table frequencies:id}}"))
+
+
+def test_a_design_with_tags_still_says_that_nobody_has_signed(made):
+    run, doc = made
+    unsigned = {**doc, "status": "PENDING_SIGNOFF"}
+    prs = presentation(deck.from_run(run, unsigned, [], language="uk", template=design_with("{{table frequencies:score}}", "{{rows}}")))
+    for slide in prs.slides:
+        assert any(s.has_text_frame and s.text_frame.text == "ЩЕ НЕ ПІДПИСАНО другою особою" for s in slide.shapes)
+
+
+def test_a_file_name_that_looks_like_a_tag_stays_a_text(made):
+    run, doc = made
+    odd = {**doc, "source": {"name": "{{table describe}}"}}
+    prs = presentation(deck.from_run(run, odd, [], template=design_with("{{file}}", "Звіт: {{file}}")))
+    assert [s.text_frame.text for slide in prs.slides for s in slide.shapes] == ["{{table describe}}", "Звіт: {{table describe}}"]
+    assert not any(s.has_table for slide in prs.slides for s in slide.shapes)

@@ -19,6 +19,7 @@ from .pipeline import sha256_of
 
 MAX_SOURCE_BYTES = 200 * 1024 ** 2
 MAX_TEXT = 32_767                      # the longest text SPSS holds, in bytes
+MAX_OUTPUT_BYTES = 300 * 1024 ** 2     # one long value widens its column in every row, so a small table can ask for a huge file
 _SYSMIS = -1.7976931348623157e308
 _HIGHEST = 1.7976931348623157e308
 _LOWEST = struct.unpack("<d", struct.pack("<Q", 0xFFEFFFFFFFFFFFFE))[0]
@@ -129,13 +130,20 @@ def build(run):
         for name in header:
             stats = profile.get(name) or {"note": ""}
             columns.append(_Column("text" if "note" in stats else "number" if "sum" in stats else "date" if "min" in stats else "text"))
-        cases = 0
+        cases, held = 0, 0
         for row in _rows(copy):
             cases += 1
             for column, text in zip(columns, row):
                 column.see(text)
-        out = io.BytesIO()
+                held += len(text.encode("utf-8")) + 16                # what this value itself can take in the file, at most
         survey = (doc.get("results") or {}).get("survey") or {}
+        # before a byte is written: the values, the blanks that pad every row to its column's width, and the labels stored at that width
+        padding = sum((c.width + 7) // 8 + c.width // 252 + 1 for c in columns if c.kind == "text")
+        labelled = sum(len((entry.get("values") or {})) * (columns[header.index(name)].width + 300)
+                       for name, entry in (survey.get("labels") or {}).items() if name in header)
+        if held + cases * padding + labelled > MAX_OUTPUT_BYTES:
+            raise DataPipeError("the SPSS file would be too large (more than 300 MB); use the CSV file")
+        out = io.BytesIO()
         _write(out, header, columns, _rows(copy), cases, survey.get("labels") or {}, survey.get("weight_column"))
         return out.getvalue()
 

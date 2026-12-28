@@ -874,6 +874,7 @@ SERVER = {
     "the cleaned data is too large to make an SPSS file from; use the CSV file": "очищені дані завеликі для створення файлу SPSS; скористайтеся файлом CSV",
     "clean.csv was changed after the run, so no SPSS file is made from it; run the file again": "clean.csv змінено після запуску, тому файл SPSS з нього не створюється; запустіть файл ще раз",
     "a value is longer than an SPSS file can hold; use the CSV file": "є значення, довше, ніж уміщує файл SPSS; скористайтеся файлом CSV",
+    "the SPSS file would be too large (more than 300 MB); use the CSV file": "файл SPSS вийшов би завеликим (понад 300 МБ); скористайтеся файлом CSV",
     "the SPSS file could not be made from this run": "із цього запуску не вдалося створити файл SPSS",
     "slide {0} of the design: a table or chart tag cannot be inside a group; ungroup it": "слайд {0} оформлення: мітка таблиці чи діаграми не може бути в групі; розгрупуйте її",
     "slide {0} of the design: the box with the tag has no size; draw it as a text box": "слайд {0} оформлення: у поля з міткою немає розміру; намалюйте його як текстове поле",

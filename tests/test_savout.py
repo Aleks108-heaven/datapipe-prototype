@@ -56,3 +56,12 @@ def test_a_changed_run_gives_no_file(write, tmp_path):
     (run / "clean.csv").write_bytes((run / "clean.csv").read_bytes().replace(b"1", b"2"))
     with pytest.raises(DataPipeError, match="changed after the run"):
         build(run)
+
+
+def test_a_small_table_cannot_ask_for_a_huge_file(write, tmp_path, monkeypatch):
+    from datapipe import savout
+    run = made(write, tmp_path, [{"name": "t", "type": "string"}], "t\n" + "x" * 2000 + "\n" + "y\n" * 500)
+    assert parse_sav(build(run)).rows[1] == {"t": "y"}
+    monkeypatch.setattr(savout, "MAX_OUTPUT_BYTES", 100_000)                   # the data itself is 3 kB; the padding is 125 kB
+    with pytest.raises(DataPipeError, match="too large"):
+        build(run)
