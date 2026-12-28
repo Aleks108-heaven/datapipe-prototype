@@ -1398,6 +1398,89 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
   }
 
   // What is in each column: the built-in statistics, which every run has even without a metrics file.
+  // An analyst's tables of a finished run. The server computes them from clean.csv; here a kind and its columns are chosen.
+  function tableWord(c) { return c !== null && typeof c === 'object' ? tm(c.t) : show(c); }
+  function tableCsv(table) {
+    return table.map(function (row) {
+      return row.map(function (v) {
+        var s = String(v);
+        if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?[0-9]+(\.[0-9]+)?$/.test(s)) s = "'" + s;         // a spreadsheet must not run it as a formula
+        return /[",;\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+      }).join(',');
+    }).join('\r\n') + '\r\n';
+  }
+  function tablesCard(r) {
+    var kinds = r.kinds || {}, names = Object.keys(kinds);
+    if (!names.length || !RUN_ID_RE.test(r.run_id)) return null;
+    function of(kind) { return names.filter(function (n) { return kinds[n] === kind; }); }
+    var numbers = of('number'), dates = of('date');
+    var fewest = names.slice().sort(function (a, b) {                       // offered first: the column that groups best (few different values)
+      function score(n) { var d = ((r.profile || {})[n] || {}).distinct; return d > 1 ? d : 1e12; }
+      return score(a) - score(b);
+    });
+    var offered = [['frequencies', t('How often each value occurs'), true], ['describe', t('Average, median and spread of the numbers'), numbers.length > 0],
+      ['crosstab', t('Cross-table of two columns'), names.length > 1], ['groups', t('A number compared between groups'), numbers.length > 0 && names.length > 1],
+      ['months', t('Month by month'), dates.length > 0], ['correlation', t('Which numbers move together (correlation)'), numbers.length > 1]].filter(function (x) { return x[2]; });
+    function select(id, list, chosen) {
+      var s = h('select', { id: id }, list.map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
+      if (chosen !== undefined) s.value = chosen;
+      return s;
+    }
+    function asOptions(list) { return list.map(function (n) { return [n, show(n)]; }); }
+    function field(label, control) { return h('div', { class: 'runfield' }, h('label', { class: 'f', for: control.id, text: label }), control); }
+    var kind = select('table-kind', offered), fields = h('div', { class: 'runfields' }), out = h('div', { id: 'table-out' });
+    var err = h('div', { class: 'small err', role: 'alert' });
+    var make = h('button', { type: 'button', class: 'primary', id: 'table-go', text: t('Make the table') });
+    var controls = {};
+    function choose() {
+      var k = kind.value;
+      clear(fields); clear(out); err.textContent = ''; controls = {};
+      fields.appendChild(field(t('What do you want to see?'), kind));
+      function add(key, label, list, chosen) { controls[key] = select('table-' + key, list, chosen); fields.appendChild(field(label, controls[key])); }
+      if (k === 'frequencies') add('column', t('Column'), asOptions(fewest));
+      if (k === 'crosstab') { add('column', t('Rows of the table'), asOptions(fewest)); add('by', t('Across the top'), asOptions(fewest), fewest[1]); }
+      if (k === 'groups') {
+        add('value', t('Number to compare'), asOptions(numbers), numbers[numbers.length - 1]);
+        add('column', t('Group by'), asOptions(fewest));
+      }
+      if (k === 'months') { add('column', t('Date column'), asOptions(dates)); add('value', t('Number to add up'), [['', t('None: count the rows')]].concat(asOptions(numbers))); }
+    }
+    kind.addEventListener('change', function () { choose(); kind.focus(); });
+    choose();
+    function render(found) {
+      clear(out);
+      var heads = found.columns.map(tableWord), rows = found.rows.map(function (row) { return row.map(tableWord); });
+      var numeric = heads.map(function (x, i) { return i > 0 && rows.every(function (row) { return /^([+-]?[0-9]+(\.[0-9]+)?( \([0-9.]*%\))?)?$/.test(row[i]); }); });
+      var caption = found.title ? show(found.title) : (kind.options[kind.selectedIndex] || {}).text;
+      out.appendChild(h('div', { class: 'tablecard' }, h('table', { class: 'metric', id: 'table-result' }, h('caption', { text: caption }),
+        h('thead', null, h('tr', null, heads.map(function (x, i) { return h('th', { scope: 'col', class: numeric[i] ? 'num' : null, text: x }); }))),
+        h('tbody', null, rows.map(function (row) {
+          return h('tr', null, row.map(function (v, i) { return i ? h('td', { class: numeric[i] ? 'num' : null, text: v }) : h('th', { scope: 'row', text: v }); }));
+        })))));
+      found.notes.forEach(function (x) { out.appendChild(h('p', { class: 'small muted', text: tm(x) })); });
+      var link = h('a', { class: 'dl small', id: 'table-csv', href: '#', text: t('Download this table (CSV)') });
+      link.addEventListener('click', function (e) {
+        e.preventDefault();
+        var url = URL.createObjectURL(new Blob([String.fromCharCode(0xFEFF) + tableCsv([heads].concat(rows))], { type: 'text/csv;charset=utf-8' }));
+        var a = h('a', { href: url, download: r.run_id + '-table.csv' });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      });
+      out.appendChild(link);
+    }
+    make.addEventListener('click', function () {
+      var body = { run: r.run_id, kind: kind.value };
+      Object.keys(controls).forEach(function (key) { body[key] = controls[key].value || null; });
+      make.disabled = true; err.textContent = '';
+      api('/api/run/table', { method: 'POST', body: body }).then(render)
+        .catch(function (e) { clear(out); err.textContent = e.message; })
+        .then(function () { make.disabled = false; });
+    });
+    return h('div', { class: 'card', id: 'run-tables' }, h('h3', { text: t('Tables and calculations') }),
+      h('p', { class: 'small muted', text: t('Counted from the rows that passed every check. Personal columns that are masked are not offered.') }),
+      fields, h('div', { class: 'btns' }, make), err, out);
+  }
+
   function columnsCard(r) {
     var names = Object.keys(r.profile || {});
     if (!names.length) return null;
@@ -1501,6 +1584,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     append(card, signCard(r));
     box.appendChild(card);
     append(box, columnsCard(r));
+    append(box, tablesCard(r));
     if (r.files.indexOf('clean.csv') >= 0 && RUN_ID_RE.test(r.run_id)) showPreview(box, r);
     Object.keys(r.metrics).forEach(function (name) {
       var m = r.metrics[name];

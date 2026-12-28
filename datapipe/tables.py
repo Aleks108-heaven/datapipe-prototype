@@ -1,0 +1,284 @@
+"""An analyst's tables from a finished run: frequencies, descriptive statistics, cross-tables with a chi-square test, figures by group, by month,
+and correlations. DuckDB computes them from clean.csv, after its checksum has been compared with the one the run recorded, so a table always
+describes exactly the rows that passed the checks. A masked (personal) column is not offered and cannot be asked for.
+
+A result is {"title", "columns", "rows", "notes"}; a header or cell is text from the file, or {"t": "..."} for a word of the program itself (which
+the page translates, so that a column of the file called "Total" stays as it is)."""
+import csv
+import hashlib
+import math
+import shutil
+import tempfile
+from pathlib import Path
+
+import duckdb
+
+from .analyze import _run_query, _sql_literal, lock_engine, open_engine
+from .errors import AnalysisError
+
+KINDS = ("frequencies", "describe", "crosstab", "groups", "months", "correlation")
+MAX_GROUPS = 200              # rows of one table
+MAX_ACROSS = 30               # columns of a cross-table
+MAX_NUMERIC = 25              # columns in the descriptive and correlation tables
+_EMPTY, _TOTAL, _OTHER = {"t": "(empty)"}, {"t": "Total"}, {"t": "(all other values)"}
+
+
+def _words(*headers):
+    return [{"t": h} for h in headers]
+
+
+def column_kinds(doc):
+    """{column: "number" | "date" | "text"} for the columns a table may use, from what the run recorded about them."""
+    out = {}
+    for name, stats in ((doc.get("results") or {}).get("profile") or {}).items():
+        if "note" in stats:                                  # personal and masked: not in the file in the clear
+            continue
+        out[name] = "number" if "sum" in stats else "date" if "min" in stats else "text"
+    return out
+
+
+def num(x, places=4):
+    """A figure for reading: at most `places` decimals, no trailing zeros, no exponent."""
+    if x is None or (isinstance(x, float) and not math.isfinite(x)):
+        return ""
+    if isinstance(x, int):
+        return str(x)
+    text = f"{x:.{places}f}"
+    text = text.rstrip("0").rstrip(".") if "." in text else text
+    return "0" if text == "-0" else text
+
+
+def pct(part, whole):
+    return f"{100 * part / whole:.1f}" if whole else ""
+
+
+def chi_square_p(statistic, df):
+    """The probability of a chi-square at least this large by chance: the regularised upper incomplete gamma function Q(df/2, x/2)."""
+    a, x = df / 2, statistic / 2
+    if x <= 0:
+        return 1.0
+    log_front = -x + a * math.log(x) - math.lgamma(a)
+    if x < a + 1:                                           # the series converges fast here
+        term = total = 1 / a
+        for n in range(1, 10_000):
+            term *= x / (a + n)
+            total += term
+            if term < total * 1e-15:
+                break
+        return max(0.0, 1 - total * math.exp(log_front))
+    b, c, d = x + 1 - a, 1e300, 1 / (x + 1 - a)             # continued fraction (Lentz)
+    h = d
+    for n in range(1, 10_000):
+        an = -n * (n - a)
+        b += 2
+        d = an * d + b
+        d = 1 / (d if abs(d) > 1e-300 else 1e-300)
+        c = b + an / c
+        c = c if abs(c) > 1e-300 else 1e-300
+        h *= d * c
+        if abs(d * c - 1) < 1e-15:
+            break
+    return min(1.0, h * math.exp(log_front))
+
+
+class _Data:
+    """clean.csv loaded as text into a locked DuckDB; q(name) is the column as its kind (empty = NULL)."""
+
+    def __init__(self, run, doc, tmp):
+        path = run / "clean.csv"
+        recorded = ((doc.get("outputs") or {}).get("clean_csv") or {}).get("sha256")
+        if path.is_symlink() or not path.is_file() or not recorded:
+            raise AnalysisError("this run has no cleaned data")
+        digest = hashlib.sha256()
+        with open(path, "rb") as fh:
+            while block := fh.read(1 << 20):
+                digest.update(block)
+        if digest.hexdigest() != recorded:
+            raise AnalysisError("clean.csv was changed after the run, so no table is made from it; run the file again")
+        self.kinds = column_kinds(doc)
+        with open(path, encoding="utf-8", newline="") as fh:
+            self.header = next(csv.reader(fh), [])
+        self.con = open_engine(temp_dir=tmp)
+        try:
+            columns = ", ".join(f"c{i} VARCHAR" for i in range(len(self.header)))
+            self.con.execute(f"CREATE TABLE t ({columns})")
+            self.con.execute(f"COPY t FROM {_sql_literal(path.as_posix())} (FORMAT csv, AUTO_DETECT false, HEADER true, DELIMITER ',', "
+                             "QUOTE '\"', ESCAPE '\"', NEW_LINE '\\r\\n', NULLSTR '', MAX_LINE_SIZE 33554432)")
+            lock_engine(self.con)
+        except duckdb.Error as exc:
+            self.con.close()
+            raise AnalysisError(f"the cleaned data could not be loaded ({type(exc).__name__})")
+
+    def q(self, name):
+        text = f"NULLIF(c{self.header.index(name)}, '')"
+        return {"number": f"TRY_CAST({text} AS DOUBLE)", "date": f"TRY_CAST({text} AS DATE)", "text": text}[self.kinds[name]]
+
+    def sql(self, sql):
+        return _run_query(self.con, sql)[1]
+
+    def pick(self, name, *kinds):
+        if not isinstance(name, str) or name not in self.kinds or name not in self.header:
+            raise AnalysisError("choose a column from the list")
+        if kinds and self.kinds[name] not in kinds:
+            raise AnalysisError("this table needs a column of numbers" if kinds == ("number",) else "this table needs a column of dates")
+        return name
+
+
+def _show(value):
+    if value is None:
+        return _EMPTY
+    if isinstance(value, float):
+        return num(value, 10)
+    return str(value)
+
+
+def _frequencies(data, column, **_):
+    column = data.pick(column)
+    order = "v" if data.kinds[column] != "text" else "n DESC, v"
+    q = data.q(column)
+    total, filled, different = data.sql(f"SELECT count(*), count({q}), count(DISTINCT {q}) FROM t")[0]
+    rows, running = [], 0
+    for value, n in data.sql(f"SELECT {q} AS v, count(*) AS n FROM t WHERE {q} IS NOT NULL GROUP BY 1 ORDER BY {order} NULLS LAST LIMIT {MAX_GROUPS}"):
+        running += n
+        rows.append([_show(value), str(n), pct(n, total), pct(n, filled), pct(running, filled)])
+    if different > MAX_GROUPS:
+        rows.append([_OTHER, str(filled - running), pct(filled - running, total), pct(filled - running, filled), "100.0"])
+    if total - filled:
+        rows.append([_EMPTY, str(total - filled), pct(total - filled, total), "", ""])
+    rows.append([_TOTAL, str(total), "100.0" if total else "", "100.0" if filled else "", ""])
+    notes = [f"only the {MAX_GROUPS} most frequent or first values are listed; the column has {different}"] if different > MAX_GROUPS else []
+    return {"title": column, "columns": _words("Value", "Count", "Percent", "Percent of filled", "Running percent"), "rows": rows, "notes": notes}
+
+
+def _numeric(data, notes):
+    columns = [c for c in data.header if data.kinds.get(c) == "number"]
+    if not columns:
+        raise AnalysisError("the cleaned data has no column of numbers")
+    if len(columns) > MAX_NUMERIC:
+        notes.append(f"only the first {MAX_NUMERIC} columns of numbers are shown")
+    return columns[:MAX_NUMERIC]
+
+
+def _describe(data, **_):
+    notes, rows = [], []
+    for column in _numeric(data, notes):
+        q = data.q(column)
+        n, empty, mean, sd, low, q1, median, q3, high = data.sql(
+            f"SELECT count({q}), count(*) - count({q}), avg({q}), stddev_samp({q}), min({q}), quantile_cont({q}, 0.25), median({q}), "
+            f"quantile_cont({q}, 0.75), max({q}) FROM t")[0]
+        outliers = ""
+        if n:
+            step = 1.5 * (q3 - q1)
+            outliers = str(data.sql(f"SELECT count(*) FROM t WHERE {q} < {q1 - step!r} OR {q} > {q3 + step!r}")[0][0])
+        rows.append([column, str(n), str(empty), num(mean), num(sd), num(low), num(q1), num(median), num(q3), num(high), outliers])
+    notes.append("an unusual value lies more than 1.5 times the middle half's width below or above that half; it is not an error by itself")
+    return {"title": "", "columns": _words("Column", "Filled in", "Empty", "Mean", "Standard deviation", "Smallest", "Lower quarter", "Median",
+                                            "Upper quarter", "Largest", "Unusual values"), "rows": rows, "notes": notes}
+
+
+def _categories(data, column, limit):
+    q = data.q(column)
+    different = data.sql(f"SELECT count(DISTINCT {q}) FROM t")[0][0]
+    if different > limit:
+        raise AnalysisError(f"the column {column} has {different} different values; a table like this can show at most {limit}")
+    return [r[0] for r in data.sql(f"SELECT DISTINCT {q} AS v FROM t WHERE {q} IS NOT NULL ORDER BY 1")]
+
+
+def _crosstab(data, column, by, **_):
+    column, by = data.pick(column), data.pick(by)
+    if column == by:
+        raise AnalysisError("choose two different columns")
+    down, across = _categories(data, column, MAX_GROUPS), _categories(data, by, MAX_ACROSS)
+    a, b = data.q(column), data.q(by)
+    counts = {(x, y): n for x, y, n in data.sql(f"SELECT {a}, {b}, count(*) FROM t WHERE {a} IS NOT NULL AND {b} IS NOT NULL GROUP BY 1, 2")}
+    row_sum = [sum(counts.get((x, y), 0) for y in across) for x in down]
+    col_sum = [sum(counts.get((x, y), 0) for x in down) for y in across]
+    total = sum(row_sum)
+    rows = [[_show(x)] + [f"{counts.get((x, y), 0)} ({pct(counts.get((x, y), 0), row_sum[i])}%)" for y in across] + [str(row_sum[i])]
+            for i, x in enumerate(down)]
+    rows.append([_TOTAL] + [f"{c} ({pct(c, total)}%)" for c in col_sum] + [str(total)])
+    notes = ["each percent is of its row"]
+    left_out = data.sql("SELECT count(*) FROM t")[0][0] - total
+    if left_out:
+        notes.append(f"{left_out} row(s) with an empty value in one of the two columns are left out")
+    used_rows, used_cols = sum(1 for s in row_sum if s), sum(1 for s in col_sum if s)
+    if used_rows > 1 and used_cols > 1:
+        statistic, small, cells = 0.0, 0, 0
+        for i, x in enumerate(down):
+            for j, y in enumerate(across):
+                expected = row_sum[i] * col_sum[j] / total
+                if expected:
+                    cells += 1
+                    small += expected < 5
+                    statistic += (counts.get((x, y), 0) - expected) ** 2 / expected
+        df = (used_rows - 1) * (used_cols - 1)
+        p = chi_square_p(statistic, df)
+        strength = math.sqrt(statistic / (total * (min(used_rows, used_cols) - 1)))
+        notes.append(f"chi-square {num(statistic, 3)}, degrees of freedom {df}, p {'< 0.001' if p < 0.001 else '= ' + num(p, 3)}, "
+                     f"Cramér's V {num(strength, 3)}")
+        if small > 0.2 * cells:
+            notes.append("many cells expect fewer than 5 cases, so do not rely on this chi-square test")
+    return {"title": f"{column} × {by}", "columns": [column] + [_show(y) for y in across] + [_TOTAL], "rows": rows, "notes": notes}
+
+
+def _groups(data, column, value, **_):
+    column, value = data.pick(column), data.pick(value, "number")
+    if column == value:
+        raise AnalysisError("choose two different columns")
+    _categories(data, column, MAX_GROUPS)
+    g, v = data.q(column), data.q(value)
+    rows = [[_show(k), str(n), num(mean), num(median), num(low), num(high), num(total, 6), num(sd)]
+            for k, n, mean, median, low, high, total, sd in data.sql(
+                f"SELECT {g} AS g, count({v}), avg({v}), median({v}), min({v}), max({v}), sum({v}), stddev_samp({v}) FROM t GROUP BY 1 ORDER BY 1 NULLS LAST")]
+    return {"title": f"{value} / {column}", "columns": [column] + _words("Filled in", "Mean", "Median", "Smallest", "Largest", "Sum", "Standard deviation"),
+            "rows": rows, "notes": []}
+
+
+def _months(data, column, value=None, **_):
+    column = data.pick(column, "date")
+    value = data.pick(value, "number") if value else None
+    d = data.q(column)
+    measures = f", sum({data.q(value)}), avg({data.q(value)})" if value else ""
+    found = data.sql(f"SELECT strftime({d}, '%Y-%m') AS m, count(*){measures} FROM t WHERE {d} IS NOT NULL GROUP BY 1 ORDER BY 1")
+    if len(found) > MAX_GROUPS:
+        raise AnalysisError(f"the column {column} covers {len(found)} months; a table like this can show at most {MAX_GROUPS}")
+    rows, before = [], None
+    for month, n, *m in found:
+        now = m[0] if value else n
+        change = "" if before in (None, 0) or now is None else f"{100 * (now - before) / abs(before):+.1f}"
+        rows.append([month, str(n)] + ([num(m[0], 6), num(m[1])] if value else []) + [change])
+        before = now
+    columns = _words("Month", "Rows", *(("Sum", "Mean") if value else ()), "Change, percent")
+    return {"title": f"{value} / {column}" if value else column, "columns": columns, "rows": rows,
+            "notes": ["the change is from the month listed above; a month with no rows is not listed"]}
+
+
+def _correlation(data, **_):
+    notes = []
+    columns = _numeric(data, notes)
+    if len(columns) < 2:
+        raise AnalysisError("a correlation needs at least two columns of numbers")
+    rows = []
+    for a in columns:
+        found = data.sql("SELECT " + ", ".join(f"corr({data.q(a)}, {data.q(b)})" for b in columns) + " FROM t")[0]
+        rows.append([a] + [num(x, 3) for x in found])
+    notes.append("1 means the two rise together, -1 that one falls as the other rises, 0 no straight-line link; a link is not a cause")
+    return {"title": "", "columns": _words("Column") + columns, "rows": rows, "notes": notes}
+
+
+_MAKERS = {"frequencies": _frequencies, "describe": _describe, "crosstab": _crosstab, "groups": _groups, "months": _months, "correlation": _correlation}
+
+
+def make_table(run, doc, kind, column=None, by=None, value=None):
+    """run: the run folder; doc: its result.json. Raises AnalysisError with a message for the person."""
+    if not isinstance(kind, str) or kind not in _MAKERS:
+        raise AnalysisError("unknown kind of table")
+    tmp = tempfile.mkdtemp(prefix="tables-", dir=Path(run))
+    data = None
+    try:
+        data = _Data(Path(run), doc, tmp)
+        return _MAKERS[kind](data, column=column, by=by, value=value)
+    finally:
+        if data is not None:
+            data.con.close()
+        shutil.rmtree(tmp, ignore_errors=True)

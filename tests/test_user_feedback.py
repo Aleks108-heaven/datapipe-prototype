@@ -239,3 +239,39 @@ def test_the_new_screens_are_complete_in_ukrainian_and_fit_a_phone(app, page, vi
     expect(page.locator("#run-columns")).to_contain_text("Зведення по стовпцях", timeout=60000)
     assert page.evaluate("window.__i18nMissing") == []
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1
+
+
+def test_an_analysts_tables_are_made_on_the_page(app, page):
+    from playwright.sync_api import expect
+    (app.data / "people.csv").write_text("id,sex,answer,age,joined\n1,f,yes,20,2026-01-05\n2,f,=no,30,2026-01-20\n3,m,yes,40,2026-02-01\n4,m,=no,50,2026-02-02\n5,f,yes,60,2026-03-09\n",
+                                         encoding="utf-8")
+    pick(page, "#run-file", "people.csv")
+    page.select_option("#run-policy", "low")
+    page.locator("#run-draft").click()
+    page.locator("#schema-save").click()
+    page.locator("#run-go").click()
+    expect(page.locator("#run-tables")).to_be_visible(timeout=60000)
+    for kind, said in (("frequencies", "Running percent"), ("describe", "Standard deviation"), ("crosstab", "chi-square"), ("groups", "Median"),
+                       ("months", "2026-03"), ("correlation", "a link is not a cause")):
+        page.select_option("#table-kind", kind)
+        page.locator("#table-go").click()
+        expect(page.locator("#table-out")).to_contain_text(said)
+    page.select_option("#table-kind", "frequencies")
+    page.select_option("#table-column", "answer")
+    page.locator("#table-go").click()
+    expect(page.locator("#table-result")).to_contain_text("=no")
+    with page.expect_download() as d:
+        page.locator("#table-csv").click()
+    text = open(d.value.path(), encoding="utf-8-sig", newline="").read()
+    assert d.value.suggested_filename.endswith("-table.csv") and "\r\n'=no,2,40.0" in text            # not a formula in a spreadsheet
+    Client(app).login().json("POST", "/api/settings", {"language": "uk"})
+    page.set_viewport_size({"width": 390, "height": 800})
+    page.reload()
+    for kind in ("frequencies", "describe", "crosstab", "groups", "months", "correlation"):
+        page.select_option("#table-kind", kind)
+        page.locator("#table-go").click()
+        expect(page.locator("#table-result")).to_be_visible()
+    expect(page.locator("#run-tables")).to_contain_text("Таблиці та обчислення")
+    assert page.evaluate("window.__i18nMissing") == []
+    assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1
+
