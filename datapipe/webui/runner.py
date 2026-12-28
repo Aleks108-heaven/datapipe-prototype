@@ -519,8 +519,9 @@ class RunService:
         """Column names of a CSV/TSV file from its first line only (cheap even for a 1 GB file), or of an Excel sheet; None for other formats."""
         if path.suffix.lower() in XLSX_SUFFIXES:
             from ..xlsx import read_header
+            low = get_policy("low")
             try:
-                return read_header(path)
+                return read_header(path, max_bytes=low.max_file_bytes, max_memory_bytes=low.max_memory_bytes)
             except (OSError, DataPipeError):
                 return None                                    # the run itself says what is wrong with the file
         if path.suffix.lower() not in (".csv", ".tsv"):

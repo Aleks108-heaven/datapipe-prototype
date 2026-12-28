@@ -18,6 +18,12 @@ stop() {
   exit 1
 }
 
+# is this file inside a copy of datapipe? A file named pyproject.toml above a downloaded launcher may belong to anything.
+is_copy() {
+  [ "$(basename "$HERE")" = "launchers" ] && grep -q '^name = "datapipe"' "$HERE/../pyproject.toml" 2>/dev/null &&
+    [ -f "$HERE/../requirements/runtime.txt" ]
+}
+
 setup() {
   PY=""
   for P in python3.15 python3 python python3.14 python3.13 python3.12 python3.11; do
@@ -29,7 +35,7 @@ setup() {
   REPO="Aleks108-heaven/datapipe-prototype"
   SRC="https://github.com/$REPO/archive/refs/heads/main.zip"
   LOCK="https://raw.githubusercontent.com/$REPO/main/requirements/runtime.txt"
-  if [ -f "$HERE/../pyproject.toml" ]; then SRC="$HERE/.."; LOCK="$HERE/../requirements/runtime.txt"; fi
+  if is_copy; then SRC="$HERE/.."; LOCK="$HERE/../requirements/runtime.txt"; echo "Installing from the copy in $(cd "$HERE/.." && pwd)"; fi
   if [ -e "$ENV" ] && [ ! -f "$ENV/pyvenv.cfg" ]; then stop "$ENV exists and was not made by this launcher. Rename or move it, then start this file again."; fi
   echo "Setting up datapipe (once, about a minute)..."
   if "$PY" -m venv --clear "$ENV" &&
@@ -46,7 +52,7 @@ if [ "$1" = "update" ]; then setup; exit 0; fi
 if ! "$RUN" -c "$TRY" >/dev/null 2>&1; then
   if [ -f "$ENV/pyvenv.cfg" ]; then
     echo "Python has changed since the last start, so datapipe has to be set up again. Your files and results are not touched."
-    if [ ! -f "$HERE/../pyproject.toml" ] && [ -t 0 ]; then
+    if ! is_copy && [ -t 0 ]; then
       echo "This downloads datapipe from github.com/Aleks108-heaven/datapipe-prototype."
       printf "Press Enter to go on, or Ctrl+C to stop. "; read -r _
     fi
