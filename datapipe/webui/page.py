@@ -530,14 +530,14 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         var counts = [t('{0} verified', s.accepted || 0), t('{0} need review', s.needs_review || 0), t('{0} rejected', s.rejected || 0)];
         if (res.required_unmapped) counts.push(t('{0} required unmapped', res.required_unmapped));
         propForm.flash = t('Proposal created for {0}. {1}.', res.name, counts.join(' · ')) + ' ' +
-                         t('Open it below to review it. A different person than {0} must approve it, so type another name there.', res.actor);
+                         t('Open it below to review it. A different person than {0}, for example a colleague or a manager, must approve it, so type that name there.', res.actor);
         propForm.file = ''; propForm.open = false;
         if (seq === navSeq) showList();                                   // not when the reviewer has already gone elsewhere: the proposal is saved either way
       }).catch(function (e) { busy = false; msg.textContent = e.message; refresh(); });
     });
     refresh();
     return h('div', { class: 'propform' },
-      h('p', { class: 'small muted', text: t('Use this when a file’s column names are not the ones in your schema (for example “E-mail” instead of “email”). The program guesses which file column is which schema column and checks every guess against the real values in the file. Nothing leaves this computer. A different person then reviews the proposal on this page.') }),
+      h('p', { class: 'small muted', text: t('Use this when a file’s column names are not the ones in your schema (for example “E-mail” instead of “email”). The program guesses which file column is which schema column and checks every guess against the real values in the file. Nothing leaves this computer. A different person, for example a colleague or a manager, then reviews the proposal on this page.') }),
       h('div', { class: 'runfields' }, fileField, field(t('Schema (the file’s columns are matched to this)'), 'prop-schema', schemas), field(t('Policy'), 'prop-policy', policy),
         field(t('Your name (recorded as the proposer)'), 'prop-actor', actor)),
       h('div', { class: 'btns' }, go), why, msg,
@@ -660,7 +660,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
       if (!note.value.trim()) rej.push(t('a note'));
       if (!data.integrity_ok) msg = t('This proposal was changed after it was created, so it can be neither approved nor rejected here. Create a fresh one with “datapipe map”.');
       else if (rej.length) msg += ' ' + t('To reject, add {0}.', rej.join(t(' and ')));
-      if (same) msg += ' ' + t('Note: the reviewer must be a different person than the proposer ({0}).', p.actor);
+      if (same) msg += ' ' + t('Note: the reviewer must be someone other than the proposer ({0}), for example a colleague or a manager.', p.actor);
       why.textContent = msg;
       errBox.textContent = st.error;
     }
@@ -962,7 +962,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
   var RUN_STATUS = {
     COMPLETED: ['b-ok', t('Done'), t('Every row passed the checks.')],
     COMPLETED_WITH_WARNINGS: ['b-warn', t('Done, with warnings'), t('Finished. Some rows were set aside; the list and the reasons are in the files below.')],
-    PENDING_SIGNOFF: ['b-warn', t('Waiting for a second person'), t('Finished. Under this policy the result only counts once a second person has looked at it and signed it, further down on this page.')],
+    PENDING_SIGNOFF: ['b-warn', t('Waiting for a check'), t('Finished. Under this policy the result counts only after it has been checked and confirmed, further down on this page.')],
     BLOCKED: ['b-bad', t('Stopped by the policy'), t('The policy refused to produce results. The reasons are listed below.')],
     FAILED: ['b-bad', t('Could not finish'), t('The run stopped with an error. The reasons are listed below.')],
     NEEDS_SCHEMA_CONFIRMATION: ['b-warn', t('Schema needs confirming'), t('Review the schema, then run again.')]
@@ -990,14 +990,14 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
   var POLICY_TEXT = {
     low: t('Low: personal columns are kept as they are. Use for data that is not sensitive.'),
     business: t('Business: personal columns are masked in the outputs. A small share of bad rows is tolerated (5%).'),
-    regulated: t('Regulated: stricter. Any bad row stops the run, and a second person must sign off.')
+    regulated: t('Regulated: strict. Any bad row or unknown column stops the run, so that nothing incomplete is used. A finished result has to be checked and confirmed.')
   };
 
   // the same three policies in the words of the simple view: by what is in the file, not by the name of a rule set
   var POLICY_PLAIN = {
     low: t('Nothing personal (keep everything as it is)'),
     business: t('Names, e-mails or other personal data (hide them in the result)'),
-    regulated: t('Official or medical data (strict: a second person signs)')
+    regulated: t('Official or medical data (strict: stops at any error)')
   };
 
   // An empty Excel form for a schema: handed to whoever fills in the data, then checked like any other file.
@@ -1414,7 +1414,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         simple ? null : item(t('Where the lists come from'), t('the folders the app looks in, and the list of files you chose before.')),
         item(t('Tables and calculations'), t('after a run: counts, percentages, averages, cross-tables and more, with weights if the data has them.')),
         item(t('Add this table to the presentation'), t('collects tables and downloads them as a PowerPoint file with real tables and charts. PowerPoint itself is not needed to make it.')),
-        item(t('Review mappings'), t('for a file whose columns are named differently from the schema (“E-mail” instead of “email”): the program proposes which is which, a second person confirms.')),
+        item(t('Review mappings'), t('for a file whose columns are named differently from the schema (“E-mail” instead of “email”): the program proposes which is which, and a colleague or a manager confirms.')),
         item(t('Settings'), t('your name, the usual policy, light or dark, language, size limits, an optional language model, and a check that the audit log is unchanged.'))),
       h('h4', { text: t('Which policy to choose') }),
       h('ul', { class: 'small' }, h('li', { text: POLICY_TEXT.low }), h('li', { text: POLICY_TEXT.business }), simple ? null : h('li', { text: POLICY_TEXT.regulated }))));
@@ -1433,10 +1433,12 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     return lines.length ? h('div', { class: 'nextstep small' }, lines.map(function (x) { return h('p', { text: x }); })) : null;
   }
 
-  // The second person signs here. The same rules as `datapipe signoff`, checked by the server.
+  // The check is confirmed here. The same rules as `datapipe signoff`, checked by the server.
   function signCard(r) {
     if (r.signoff) {
-      return h('div', { class: 'banner ok', id: 'signed' }, h('span', { text: t('Signed off by {0} on {1}. Run by {2}.', r.signoff.reviewer, when(r.signoff.ts), r.actor || '') + (r.signoff.note ? ' ' + t('Note: {0}', r.signoff.note) : '') }));
+      var done = r.signoff.same_person ? t('Confirmed by {0} on {1}, who also ran the file.', r.signoff.reviewer, when(r.signoff.ts))
+        : t('Signed off by {0} on {1}. Run by {2}.', r.signoff.reviewer, when(r.signoff.ts), r.actor || '');
+      return h('div', { class: 'banner ok', id: 'signed' }, h('span', { text: done + (r.signoff.note ? ' ' + t('Note: {0}', r.signoff.note) : '') }));
     }
     if (r.status !== 'PENDING_SIGNOFF' || !RUN_ID_RE.test(r.run_id)) return null;
     var who = h('input', { id: 'sign-name', type: 'text', maxlength: '80', autocomplete: 'off', value: fixedReviewer || null, disabled: !!fixedReviewer });
@@ -1445,9 +1447,9 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     var why = h('div', { class: 'small muted', id: 'sign-why', role: 'status' });
     var err = h('div', { class: 'small err', id: 'sign-err', role: 'alert' });
     function look() {
-      var name = who.value.trim(), same = name && person(name) === person(r.actor);
-      go.disabled = !name || same;
-      why.textContent = same ? t('This run was made by {0}. Someone else has to sign it.', r.actor) : (name ? '' : t('To sign, the second person types their own name.'));
+      var name = who.value.trim();
+      go.disabled = !name;
+      why.textContent = name ? '' : t('To confirm, the person who checked types their name.');
     }
     who.addEventListener('input', look);
     go.addEventListener('click', function () {
@@ -1455,10 +1457,10 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
       api('/api/run/signoff', { method: 'POST', body: { run: r.run_id, reviewer: who.value.trim(), note: note.value.trim() } })
         .then(function () { showRun(r.run_id); }).catch(function (e) { err.textContent = e.message; look(); });
     });
-    var form = h('div', { class: 'signform', id: 'sign-form' }, h('h3', { text: t('Sign-off by a second person') }),
-      h('p', { class: 'small', text: t('Who is it? Any colleague who did not make this run and can judge the data: a team lead, another analyst, a data protection officer. They come to this computer (or you call them over), look at the numbers, the preview and the rows set aside, and sign with their own name.') }),
-      h('p', { class: 'small muted', text: t('Both names go into the audit log. The program does not check who is typing, so this is an agreement between people, not a lock. Working alone? Then the regulated policy is not for you: choose business.') }),
-      h('div', { class: 'runfields' }, field(t('Name of the second person'), 'sign-name', who), field(t('Note (optional)'), 'sign-note', note)),
+    var form = h('div', { class: 'signform', id: 'sign-form' }, h('h3', { text: t('Check and confirm the result') }),
+      h('p', { class: 'small', text: t('Why: under this level a result is used only after it has been looked at. Check the numbers, the preview and the rows set aside; to compare, you can open your original file in another program. The person who ran the file may confirm it.') }),
+      h('p', { class: 'small muted', text: t('The name goes into the audit log, which also notes when it is the person who ran the file. The program does not check who is typing.') }),
+      h('div', { class: 'runfields' }, field(t('Name of the person who checked'), 'sign-name', who), field(t('Note (optional)'), 'sign-note', note)),
       h('div', { class: 'btns' }, go), why, err);
     look();
     return form;

@@ -216,14 +216,14 @@ def test_an_empty_review_tab_offers_the_form_and_the_whole_loop_works_in_the_bro
     page.locator("#prop-go").click()
     flash = page.locator("#prop-flash")
     expect(flash).to_be_visible()
-    for part in ("sales_renamed.csv", "5 verified", "1 need review", "0 rejected", "A different person than anna must approve it"):
+    for part in ("sales_renamed.csv", "5 verified", "1 need review", "0 rejected", "A different person than anna, for example a colleague or a manager, must approve it"):
         expect(flash).to_contain_text(part)
     expect(page.locator(".card.click")).to_have_count(1)                                          # the new proposal is listed, ready to open
     expect(page.locator("#prop-box")).not_to_have_attribute("open", "")                           # the form folds away once there is something to review
     page.locator(".card.click").click()                                                           # the review itself is the one every proposal gets
     page.wait_for_selector("#items .card")
     page.locator("#reviewer").fill("anna")
-    expect(page.locator("#why")).to_contain_text("must be a different person than the proposer (anna)")
+    expect(page.locator("#why")).to_contain_text("must be someone other than the proposer (anna)")
     page.locator("#reviewer").fill("bob")
     page.locator('[data-target="order_date"]').get_by_role("radio", name="Include").click()
     page.locator("#note").fill("dates checked")

@@ -363,7 +363,7 @@ def from_run(run, doc, specs, *, language="en", template=None):
     lines = [say(f"{counts.get('valid', 0)} of {counts.get('rows_total', 0)} rows passed every check"), str(doc.get("run_id", ""))]
     warning = ""
     if doc.get("status") == "PENDING_SIGNOFF" and not (run / "signoff.json").is_file():
-        warning = say("NOT YET SIGNED by a second person")
+        warning = say("NOT YET CHECKED AND CONFIRMED")
         lines.insert(0, warning)
     name = (doc.get("source") or {}).get("name") or "datapipe"
     words = {"file": name, "date": str(doc.get("run_id", ""))[:8], "run": doc.get("run_id", ""), "rows": counts.get("rows_total", 0),

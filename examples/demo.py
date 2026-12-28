@@ -64,17 +64,17 @@ def main():
         dp("run", EX / "sales_dirty.csv", "--policy", "regulated", "--schema", EX / "schema_sales.json",
            "--actor", "alice", expect=2)
 
-        say("5. Clean data under regulated: waits for a second person",
-            "Results exist but are not final until someone other than the runner signs off.")
+        say("5. Clean data under regulated: waits for a check",
+            "Results exist but are not final until somebody has checked and confirmed them.")
         out = dp("run", EX / "sales.csv", "--policy", "regulated", "--schema", EX / "schema_sales.json",
                  "--analysis", EX / "analysis_sales.json", "--actor", "alice")
         run_id = re.search(r"\[.*[\\/]([^\\/\]]+)\]", out).group(1)
 
-        say("6. The runner tries to sign off their own run", "Refused: four-eyes is enforced by the tool, not by convention.")
-        dp("signoff", run_id, "--reviewer", "alice", expect=1)
+        say("6. The result is checked and confirmed", "Here by the person who ran it; the audit log records that it was the same person.")
+        dp("signoff", run_id, "--reviewer", "alice", "--note", "totals checked")
 
-        say("7. A different reviewer signs off", "Recorded in the audit log with the reviewer's note.")
-        dp("signoff", run_id, "--reviewer", "bob", "--note", "totals checked")
+        say("7. A second confirmation is refused", "A run is confirmed once.")
+        dp("signoff", run_id, "--reviewer", "bob", expect=1)
 
         say("8. Verify the audit log", "Every record chains to the previous one by hash.")
         dp("verify-audit")

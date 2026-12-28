@@ -59,7 +59,7 @@ def build_parser():
     i.add_argument("--format", choices=FORMATS)
     i.add_argument("--table")
 
-    s = sub.add_parser("signoff", help="approve a PENDING_SIGNOFF run (reviewer must differ from the runner)")
+    s = sub.add_parser("signoff", help="confirm a PENDING_SIGNOFF run after checking it")
     s.add_argument("run_id")
     s.add_argument("--reviewer", required=True)
     s.add_argument("--note", default="")
@@ -306,7 +306,7 @@ def _cmd_map(args):
         print(f"  UNMAPPED     target {t['target']}{' (required)' if t['required'] else ''}")
     for w in proposal["warnings"]:
         print(f"  warning: {w}")
-    print("next: a different person reviews it, then: datapipe approve-mapping <proposal> --reviewer NAME --out schema.json")
+    print("next: a different person (a colleague or a manager) reviews it, then: datapipe approve-mapping <proposal> --reviewer NAME --out schema.json")
     return 0
 
 

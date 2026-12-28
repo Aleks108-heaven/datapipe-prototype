@@ -13,7 +13,7 @@ class Policy:
     row_errors: str         # "quarantine" | "block"
     max_error_rate: float   # in quarantine mode: block the run if quarantined/total exceeds this
     mask_pii: bool          # mask PII in outputs AND keep PII columns out of the analysis engine
-    require_signoff: bool   # results stay PENDING_SIGNOFF until a *different* person approves
+    require_signoff: bool   # results stay PENDING_SIGNOFF until a person has checked and confirmed them
     llm: str                # advisory flag for a future LLM layer: "cloud" | "cloud_masked" | "none"
     max_memory_bytes: int = 6 * 1024 ** 3   # estimated RAM the parsed file may need (rows and columns, not just bytes)
     max_stream_bytes: int = 200 * 1024 ** 3  # CSV files are read in chunks, so memory does not grow with the file; only disk does
