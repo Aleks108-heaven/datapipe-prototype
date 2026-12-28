@@ -1,63 +1,186 @@
-# datapipe: tester guide (one page)
+# datapipe: як користуватися
 
-**What it is:** a local app that reads a CSV (or JSON / SQL dump), checks every row against a schema you describe, sets bad rows aside with the reason, and writes a cleaned file plus a metrics report. Nothing leaves your computer.
+datapipe перевіряє кожен рядок таблиці, відкладає погані рядки разом із причиною й віддає чистий файл. Потім із нього можна зробити таблиці (як у SPSS) і презентацію PowerPoint.
 
-## 1. Set up (5 minutes, once)
+Усе працює на вашому комп’ютері. Ваш файл нікуди не надсилається й не змінюється.
 
-You need Python 3.11 or newer (python.org, or `scoop install python` on Windows, `brew install python` on Mac).
+---
 
-```
-git clone https://github.com/Aleks108-heaven/datapipe-prototype.git
-cd datapipe-prototype
-python -m pip install duckdb
-```
+## 1. Встановлення (один раз)
 
-Windows: use `python`. Mac/Linux: use `python3` if `python` is not found. Check it works: `python -m datapipe policies` should print three lines.
+Git не потрібен. Командний рядок теж.
 
-**Shortcut:** if you were sent the standalone program instead (see INSTALL.md), skip 1 and 2: start it, then press *Create a fake sample file to try* in the app.
+1. Встановіть **Python 3.11 або новіший** з [python.org](https://www.python.org/downloads/). У вікні встановлення на Windows поставте позначку **Add python.exe to PATH**.
+2. Відкрийте [сторінку проєкту](https://github.com/Aleks108-heaven/datapipe-prototype), натисніть зелену кнопку **Code → Download ZIP**.
+3. Розпакуйте архів (правою кнопкою → **Extract All**). Запускати просто з архіву не можна.
+4. Відкрийте папку `launchers` і двічі клацніть:
+   - Windows: `Start-datapipe.cmd`
+   - Mac: `Start-datapipe.command` (першого разу: права кнопка → **Open**)
+   - Linux: `sh start-datapipe.sh`
 
-## 2. Make a fake file (never test with real people's data)
+Перший запуск триває близько хвилини й потребує інтернету: встановлюються бібліотеки. Після цього в браузері відкриється програма.
 
-```
-python -m datapipe sample buyers.csv --mb 20
-```
+Чорне вікно не закривайте: поки воно відкрите, програма працює. Щоб зупинити її, натисніть **Зупинити datapipe** в налаштуваннях або закрийте це вікно.
 
-(`--mb 120` makes a file about the size of the real target. It is read in chunks: about 2 minutes and under 0.5 GB of RAM. `--stream never` loads it whole instead: about 1.5 minutes and 2.5 GB of RAM, with identical results.)
+**Оновити до нової версії:** завантажте новий ZIP і запустіть `Start-datapipe.cmd update` (або видаліть папку `datapipe\program` у своїй домашній папці й двічі клацніть запуск із нового архіву).
 
-## 3. Start the app
+---
 
-```
-python -m datapipe app --data-dir .
-```
+## 2. Перша спроба за три кроки
 
-Your browser opens. Choose **Data file** `buyers.csv`, **Schema** `schema_buyers.json`, **Metrics** `analysis_buyers.json`, policy **business**, enter your name, press **Run**. When it finishes you see the counts, a **preview of the cleaned data** (the first 20 rows, with personal columns masked exactly as in the file), the metrics tables, a highlighted **Cleaned data (clean.csv)** download button and an **Open the run folder** button. If the metrics file does not fit the schema, the page says so before you run (and offers the one that does); if a metrics file still stops a run, nothing is written, because cleaned data exists only when every check passed, and **Run again without metrics** gives you the cleaned data.
+Не беріть одразу справжні дані. Натисніть **Створити вигаданий зразок файлу для спроби**: з’явиться таблиця вигаданих покупців із кількома навмисними помилками.
 
-**Using a file from somewhere else** (Downloads, a USB stick, any folder): press *Choose a file on this computer…* under **Data file**. A normal file window opens; nothing is copied, the run reads the file where it is. If no file window is available, paste the file's full path into the box under *Or paste the full path of a file*. The app remembers the last 20 files you chose, newest first, even after you close it (a file on a drive that is not plugged in is hidden until it is back). The list is saved as paths in the work folder (`recent-files.json`); *Forget the files I chose*, under *Where the lists come from*, empties it and never touches the files. You can also copy a file into `work/inbox/` and press *Refresh the lists* (under *Where the lists come from*), or restart with `python -m datapipe app --data-dir "C:\path\to\folder"`.
+1. **Крок 1. Виберіть файл.** Зі списку або кнопкою **Вибрати файл на цьому комп’ютері…**.
+2. **Крок 2. Що у файлі?**
+   - *Нічого особистого*: усе залишається як є.
+   - *Імена, пошта чи інші персональні дані*: у результаті їх буде приховано (`<masked>`).
+3. **Крок 3. Ваше ім’я.** Воно записується в журнал.
 
-**A file whose column names differ from the schema** (for example `Order No` where the schema says `order_id`): open **Review mappings**. While nothing is there yet, the *Create a proposal* form is open (later it is one click under the list). Choose the file and the schema, check your name, press **Create a proposal**. The program guesses which column is which and checks every guess against the real values, then the page says how many are verified and how many need you. Open the proposal and review it as a **different person**: type another name in *Reviewer* (the person who made it cannot approve it), decide the columns that need you, write a short note, press **Approve and create schema**. The new schema then appears in the *Schema* list on **Run a file**. To try it, copy `examples/sales_renamed.csv` into the folder the app reads and use `schema_sales.json`.
+Для нового файлу далі натисніть **Далі: переглянути стовпці**, перевірте таблицю (розділ 3) і натисніть **Усе правильно: зберегти**. Потім **Перевірити мій файл**.
 
-If **Run** is greyed out, the line under it says what is still missing. Under the file list the page also shows roughly how much memory the chosen file needs and warns before a run that would be refused for lack of memory.
+Для зразка опис стовпців уже готовий, тому можна одразу натискати **Перевірити мій файл**.
 
-Prefer the terminal? `python -m datapipe run buyers.csv --policy business --schema examples/schema_buyers.json --analysis examples/analysis_buyers.json --actor yourname`
+---
 
-## 4. What to look at
+## 3. Екран «Перевірте, як datapipe зрозумів стовпці»
 
-- **Counts:** about 0.5% of the fake rows are wrong on purpose. Do the "set aside" numbers look right?
-- **quarantine.csv** (bad rows and why): is every reason correct and understandable? Did it set aside anything that is actually fine, or keep anything that is wrong?
-- **clean.csv:** are the good rows complete? Names and emails show `<masked>` under *business*; that is intended.
-- **Report metrics:** do the totals make sense?
-- **Try to break it:** an empty file, a file with a wrong header, a file with a date like `03/04/2026`, a `.txt` renamed to `.csv`, two runs at once. It should refuse or explain, never crash or silently guess.
+Програма вгадує, що лежить у кожному стовпці. Вгадує не завжди правильно: що означають стовпці, знаєте тільки ви.
 
-## 5. Rules
+| Що на екрані | Що це означає |
+| --- | --- |
+| **Що в ньому** | Текст, ціле число, число з дробовою частиною, дата, так/ні. Значення, які не підходять, програма називає з номерами рядків. |
+| **Має бути заповнено** | Рядки з порожнім значенням буде відкладено. |
+| **Персональні дані** | Значення ховаються в результаті. |
+| **Без повторів** | Для номерів і кодів, які мають бути лише в одному рядку. |
+| **У вашому файлі** | Що програма знайшла: галочка або попередження. |
 
-- Fake data only, unless the owner of the real data has agreed.
-- Do not edit and re-save `clean.csv` (its checksum is recorded; a changed file is detected).
-- Output goes into the `work/` folder; delete it when you are done.
+Якщо в стовпці є порожні значення, програма **сама не вирішує**. Вона запитує: **Залишити** (порожнє припустиме) чи **Відкласти ці рядки**. Поки не виберете, схему не буде збережено.
 
-## 6. Report a problem
+Збережений опис (схема) використовується далі для всіх файлів того самого виду.
 
-Send: what you did (the steps), what you expected, what happened (screenshot or the text), your system (Windows/Mac/Linux, Python version from `python --version`), and the file size. Do **not** send real data. The run folder's `result.json` and `report.md` hold no raw values and are safe to share when the data is fake.
+---
 
-## 7. Known limits
+## 4. Результат
 
-CSV and TSV files above 100 MB are read in chunks, so memory stays low (about 0.4 GB for a 120 MB file) and the limit is free disk space (about 2-3 times the file's size while it runs). Other formats (JSON, JSON Lines, SQL dumps) are loaded whole: above 300 MB (150 MB in *regulated*) they are refused unless you raise the limit with `--max-file-mb`, and one that needs more than an estimated 6 GB of RAM is refused unless you pass `--max-memory-gb` (only on a computer that has the memory). It was tested on Windows; Mac and Linux are what testers are most useful for, and a very large file (several GB) is a good test.
+- **Прочитано / Коректних / Відкладено**: скільки рядків пройшло перевірки.
+- **Усе в одному файлі Excel (.xlsx)**: чисті дані, відкладені рядки з причинами та зведення. Найпростіше почати з нього.
+- **Очищені дані (clean.csv)** і **Помилкові рядки та причини (quarantine.csv)**: те саме окремими файлами.
+- **Відкрити папку запуску**: де лежать усі файли.
+
+Відкладені рядки виправляйте **у своєму файлі** й запускайте перевірку знову. `clean.csv` не редагуйте: програма помітить зміну й не робитиме з нього таблиць.
+
+---
+
+## 5. Таблиці та обчислення
+
+Під результатом є розділ **Таблиці та обчислення**. Рахуються лише рядки, що пройшли перевірки.
+
+| Що вибрати | Що отримаєте |
+| --- | --- |
+| Як часто трапляється кожне значення | кількість, відсоток, відсоток від заповнених, накопичений відсоток |
+| Середнє, медіана та розкид чисел | середнє, медіана, квартилі, стандартне відхилення, незвичні значення |
+| Перехресна таблиця двох стовпців | кількості й відсотки в рядку, хі-квадрат і V Крамера |
+| Порівняння числа між групами | середнє, медіана, сума по кожній групі |
+| Помісячно | кількість рядків і суми по місяцях, зміна у відсотках |
+| Які числа змінюються разом | кореляція (це не означає причину) |
+
+Замасковані персональні стовпці в таблицях не пропонуються. Кожну таблицю можна завантажити як CSV.
+
+**Ваги.** Якщо в даних є стовпець ваг, виберіть його в полі **Вага**. Тоді кількість є сумою ваг, а не числом відповідей (воно показане окремо в таблиці частот). Хі-квадрат для зважених таблиць не рахується: він вводив би в оману.
+
+### Файли SPSS (.sav, .zsav)
+
+Відкриваються так само, як інші. Програма читає:
+
+- запитання, що стоїть за стовпцем, і підписи значень (замість `1` і `2` побачите «Чоловік» і «Жінка»);
+- стовпець ваг, якщо його вказано у файлі;
+- значення, оголошені у файлі пропущеними (наприклад, `99`): вони читаються як порожні, і програма повідомляє, скільки їх було.
+
+Записувати файли .sav програма не вміє.
+
+### Excel
+
+Читається `.xlsx` (і `.xlsm`, макроси не запускаються). Якщо аркушів із даними кілька, читається **лише перший**, і програма про це попереджає. Потрібен інший аркуш: перетягніть його на перше місце й збережіть. Старий `.xls` спершу збережіть як `.xlsx`.
+
+---
+
+## 6. Презентація PowerPoint
+
+PowerPoint на комп’ютері для цього не потрібен.
+
+1. Побудуйте таблицю.
+2. Натисніть **Додати таблицю в презентацію**. Повторіть для інших таблиць (до 30).
+3. Натисніть **Завантажити презентацію (.pptx)**. Файл з’явиться в «Завантаженнях».
+
+У презентації справжні таблиці й діаграми, їх можна редагувати. Щоб узяти **власне оформлення**, покладіть свій файл `.pptx` у папку `datapipe\files`, оновіть сторінку й виберіть його в полі **Оформлення**. Ваші слайди залишаться на початку, нові додадуться після них.
+
+Поки що програма **не заповнює готові мітки у вашому шаблоні**: вона додає нові слайди.
+
+---
+
+## 7. Три рівні суворості
+
+| Рівень | Персональні дані | Погані рядки |
+| --- | --- | --- |
+| **low** | залишаються | відкладаються |
+| **business** | ховаються | якщо їх понад 5 %, запуск зупиняється |
+| **regulated** | ховаються | будь-який поганий рядок зупиняє запуск, потрібна друга людина |
+
+У простому режимі показано лише перші два. **regulated** є в розділі **Усі можливості**.
+
+**Хто така «друга людина».** Будь-який колега, який не робив цей запуск і може оцінити дані: керівник групи, інший аналітик, відповідальний за захист даних. Він сідає за цей комп’ютер, дивиться на цифри, попередній перегляд і відкладені рядки, вводить **своє** ім’я й натискає **Я все перевірив(-ла): підписати**. Обидва імені потрапляють у журнал.
+
+Програма не перевіряє, хто саме друкує. Це домовленість між людьми, а не замок. Працюєте самі? Тоді вам досить **business**.
+
+---
+
+## 8. Просто чи всі можливості
+
+Перемикач угорі сторінки **Запуск файлу**.
+
+- **Просто** (так відкривається спочатку): три кроки.
+- **Усі можливості**: вибір схеми, файл метрик (запитання для звіту мовою SQL), повний шлях до файлу, попередні запуски.
+
+---
+
+## 9. Налаштування
+
+| Поле | Для чого |
+| --- | --- |
+| **Ваше ім’я** | підставляється в нові запуски |
+| **Типова політика** | рівень суворості за замовчуванням |
+| **Найбільший файл**, **Ліміт пам’яті** | залиште порожніми, якщо не знаєте, навіщо їх міняти |
+| **Мова**, **Вигляд** | українська чи англійська, світла чи темна тема |
+| **Що показує сторінка** | простий режим чи всі можливості |
+| **Мовна модель**, **Ключ** | необов’язково; потрібні лише для зіставлення стовпців. Без них усе працює |
+| **Перевірити журнал аудиту** | чи не змінював хтось журнал запусків |
+
+---
+
+## 10. Вкладка «Перевірка зіставлень»
+
+Потрібна лише тоді, коли в новому файлі стовпці називаються інакше, ніж у схемі (`E-mail` замість `email`). Одна людина створює пропозицію (**Створити пропозицію**), інша перевіряє її й схвалює. Якщо такого випадку у вас немає, вкладку можна не відкривати.
+
+---
+
+## 11. Якщо щось не так
+
+| Що сталося | Що робити |
+| --- | --- |
+| Пише, що Python не знайдено | Встановіть Python із позначкою **Add python.exe to PATH** і запустіть ще раз. |
+| Windows не дає запустити `Start-datapipe.cmd` | Файл завантажений з інтернету. Перед розпакуванням: права кнопка на ZIP → **Properties** → позначка **Unblock**. |
+| Кнопка **Запустити** сіра | Під нею написано, чого бракує. |
+| «Файл завеликий» або «не вистачить пам’яті» | CSV і TSV понад 100 МБ читаються частинами. Excel, SPSS і JSON читаються цілком: збережіть як CSV UTF-8. |
+| «Файл пошкоджений» | У повідомленні вказано рядок, аркуш або комірку, де шукати. |
+| Сторінка не відповідає | Перевірте, чи не закрите чорне вікно. Запустіть програму знову. |
+
+**Повідомити про проблему:** напишіть, що натискали, чого чекали й що побачили (знімок екрана), вашу систему та розмір файлу. **Справжні дані не надсилайте.**
+
+---
+
+## 12. Правила та обмеження
+
+- Пробуйте на вигаданих даних, доки власник справжніх не дав згоди.
+- Результати лежать у `datapipe\work` у вашій домашній папці. Це копії ваших даних: видаляйте, коли вони більше не потрібні.
+- Тестувалося переважно на Windows.
+- Програма не має цифрового підпису. Встановлення через ZIP запускає її за допомогою підписаного Python.
