@@ -25,7 +25,7 @@ from pathlib import Path
 
 import duckdb
 
-from .analyze import MEMORY_LIMIT, PyStats, _sql_literal, analyze_loaded, append_rows, create_table, engine_columns, lock_engine
+from .analyze import PyStats, analyze_loaded, append_rows, create_table, engine_columns, lock_engine, open_engine
 from .errors import DataPipeError, IngestError
 from .ingest import ENCODING_MESSAGE, NUL_MESSAGE, ScanInfo, binary_kind, check_header, sniff_delimiter, trimmed_warning
 from .outputs import clean_cell, file_sha256, write_quarantine_files
@@ -292,9 +292,7 @@ class StreamBackend:
         present, null_tokens = set(header), set(schema.null_tokens)
         engine_cols = engine_columns(schema, policy)
 
-        con = self._con = duckdb.connect(str(self._db))
-        con.execute(f"SET memory_limit='{MEMORY_LIMIT}'")
-        con.execute(f"SET temp_directory={_sql_literal(self._db_tmp.as_posix())}")
+        con = self._con = open_engine(self._db, self._db_tmp)
         create_table(con, engine_cols)
         dups, firsts = self._find_duplicates(con, schema, [c for c in schema.columns if c.unique])
 
