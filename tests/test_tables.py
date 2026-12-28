@@ -209,3 +209,9 @@ def test_weights_that_cannot_be_used_are_refused(weighted_and_repeated, write, t
         weighted("frequencies", column="sex", weight="answer")
     with pytest.raises(AnalysisError, match="negative"):
         table_of(write, tmp_path, "neg", "sex,answer,age,score,day,w\nf,a,1,1,2026-01-01,-1\nm,b,2,2,2026-01-02,2\n")("frequencies", column="sex", weight="w")
+
+
+def test_a_chi_square_that_could_be_chance_is_said_in_plain_words(write, tmp_path):
+    rows = "".join(f"{a},{b}\n" for a, b in [("f", "yes")] * 11 + [("f", "no")] * 9 + [("m", "yes")] * 9 + [("m", "no")] * 11)
+    notes = table_of(write, tmp_path, "even", "sex,answer\n" + rows)("crosstab", column="sex", by="answer")["notes"]
+    assert any("do not show that the two columns are linked" in n for n in notes) and not any("probably linked" in n for n in notes)
