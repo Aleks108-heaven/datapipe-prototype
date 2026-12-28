@@ -606,8 +606,9 @@ class RunService:
                 return None
         if path.suffix.lower() in XLS_SUFFIXES:
             from ..xls import read_header as xls_header
+            low = get_policy("low")
             try:
-                return xls_header(path, max_bytes=get_policy("low").max_file_bytes)
+                return xls_header(path, max_bytes=low.max_file_bytes, max_memory_bytes=low.max_memory_bytes)
             except (OSError, DataPipeError):
                 return None
         if path.suffix.lower() in XLSX_SUFFIXES:
