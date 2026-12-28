@@ -30,7 +30,7 @@ from ..mapping import propose_mapping
 from ..pipeline import RUN_ID_RE, STREAM_AUTO_BYTES, _formula_risk, run_pipeline, signoff
 from ..policy import POLICIES, get_policy
 from ..schema import draft_schema, load_schema, schema_from_dict
-from .. import deck, savout
+from .. import deck, formout, savout
 from ..tables import column_kinds, make_table
 from . import filedialog, workbook
 from .service import ApiError
@@ -531,6 +531,18 @@ class RunService:
         except (OSError, csv.Error, UnicodeError):
             raise ApiError(409, "the cleaned data could not be read")
         return {"name": f"{run.name}.pptx", "data": base64.b64encode(data).decode("ascii")}
+
+    def form(self, payload):
+        """An empty Excel form for a schema from the list (datapipe/formout.py), sent back inside the answer."""
+        if not isinstance(payload, dict):
+            raise ApiError(400, "invalid request")
+        _, schemas, _ = self._scan()
+        path = self._pick(schemas, str(payload.get("schema", "")), "schema")
+        try:
+            data = formout.build(load_schema(path), language="uk" if payload.get("language") == "uk" else "en")
+        except DataPipeError as exc:
+            raise ApiError(400, str(exc)[:300])
+        return {"name": f"{path.stem}-form.xlsx", "data": base64.b64encode(data).decode("ascii")}
 
     # ------------------------------------------------------------ starting
     def busy(self):

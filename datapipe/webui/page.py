@@ -1000,6 +1000,34 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     regulated: t('Official or medical data (strict: a second person signs)')
   };
 
+  // An empty Excel form for a schema: handed to whoever fills in the data, then checked like any other file.
+  function formBox(schemas) {
+    if (!schemas.length) return null;
+    var pick = h('select', { id: 'form-schema' }, schemas.map(function (s) { return h('option', { value: s.id, text: show(s.name) }); }));
+    var go = h('button', { type: 'button', class: 'secondary', id: 'form-go', text: t('Download the empty form (.xlsx)') });
+    var msg = h('div', { class: 'small', id: 'form-msg', role: 'status' });
+    if (runForm.schema) pick.value = runForm.schema;
+    if (!pick.value) pick.value = schemas[0].id;
+    go.addEventListener('click', function () {
+      go.disabled = true; msg.textContent = '';
+      api('/api/run/form', { method: 'POST', body: { schema: pick.value, language: LANG } }).then(function (made) {
+        var raw = atob(made.data), bytes = new Uint8Array(raw.length);
+        for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        var url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        var a = h('a', { href: url, download: made.name });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        msg.textContent = t('The form was saved to your Downloads folder: {0}', made.name);
+      }).catch(function (e) { msg.textContent = e.message; }).then(function () { go.disabled = false; });
+    });
+    return h('details', { id: 'form-box', class: 'folds' }, h('summary', { text: t('Empty Excel form to hand out') }),
+      h('p', { class: 'small muted', text: t('For collecting data from other people. The form has the columns, hints and lists of the chosen rules. When it comes back filled in, check it here: pasting can get past the lists in Excel.') }),
+      h('div', { class: 'runfields' }, h('div', { class: 'runfield' }, h('label', { class: 'f', for: 'form-schema', text: t('Rules of the columns') }), pick)),
+      h('div', { class: 'btns' }, go), msg);
+  }
+  // A long explanation, folded away until somebody wants it.
+  function more(content) { return h('details', { class: 'more' }, h('summary', { class: 'small', text: t('More about this') }), content); }
+
   function showRun(runId) {
     var seq = ++navSeq;
     clear(app);
@@ -1209,6 +1237,8 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
       app.appendChild(reviewBox);
     }
     app.appendChild(resultBox);
+    var forms = formBox(o.schemas || []);
+    if (forms) app.appendChild(forms);
     app.appendChild(helpBox(simple));
 
     var addBox = h('details', { id: 'add-files', class: 'folds' }, h('summary', { text: t('Where the lists come from') }),
@@ -1809,7 +1839,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         field(t('Language'), 'set-language', language),
         field(t('Appearance'), 'set-theme', theme),
         field(t('What the “Run a file” page shows'), 'set-view', view)),
-      limitHint, h('div', { class: 'btns' }, save), msg));
+      more(limitHint), h('div', { class: 'btns' }, save), msg));
 
     // ---- Language model: which server and model, whether it answers, and where the data would go.
     var conn = llm.connection, presets = llm.presets;
@@ -1901,7 +1931,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         .catch(function (e) { llmMsg.textContent = e.message; }).then(function () { llmBusy(false); });
     });
     app.appendChild(h('div', { class: 'card', id: 'set-llm-card' }, h('h3', { text: t('Language model (optional)') }),
-      h('p', { class: 'small muted', text: t('Used when you map a new file’s columns with a model instead of the built-in offline matcher (the map command with --provider openai-compat). The Run tab does not use it. Pick the program that serves your model, check that it answers, and choose a model from its list.') }),
+      more(h('p', { class: 'small muted', text: t('Used when you map a new file’s columns with a model instead of the built-in offline matcher (the map command with --provider openai-compat). The Run tab does not use it. Pick the program that serves your model, check that it answers, and choose a model from its list.') })),
       h('div', { class: 'runfields' },
         field(t('Model server'), 'set-llm-preset', preset),
         field(t('Address'), 'set-llm-url', llmUrl, t('Usually ends with /v1. Plain http works only for this computer; anything else must use https.')),
@@ -1942,7 +1972,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     app.appendChild(h('div', { class: 'card', id: 'set-card-key' }, h('h3', { text: t('Key for the model server (optional)') }),
       h('p', { class: 'small muted', text: t('Only needed when the server above asks for a key, such as a hosted service or LM Studio with a key switched on.') + ' ' +
         t('Ollama on this computer needs none.') }),
-      keyWhere,
+      h('p', { class: 'small', text: t('Save a key only for a server you trust.') }), more(keyWhere),
       h('div', { class: 'runfields' }, field(t('API key'), 'set-llmkey', keyInput)),
       keyState, h('div', { class: 'btns' }, keySave, keyClear), keyMsg));
 

@@ -116,7 +116,8 @@ def test_the_run_form_puts_three_lists_in_a_row_and_its_text_keeps_a_readable_li
 
 def test_settings_use_the_same_three_columns_and_their_long_hint_stays_narrow(open_page):
     page = open_page("/settings", 1920)
-    page.wait_for_selector("#set-limit-hint")
+    page.wait_for_selector("#set-limit-hint", state="attached")
+    page.locator("details.more:has(#set-limit-hint) summary").click()                  # the long explanation is folded until asked for
     first_row = [box(page, f"#set-{x}") for x in ("actor", "policy", "maxfile")]
     second_row = [box(page, f"#set-{x}") for x in ("maxmem", "language", "theme")]
     assert len({round(b["y"]) for b in first_row}) == 1 and len({round(b["y"]) for b in second_row}) == 1
