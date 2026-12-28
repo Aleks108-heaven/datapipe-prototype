@@ -229,11 +229,26 @@ def test_signoff_refuses_a_cleaned_file_that_was_edited(tmp_path):
 
 # ------------------------------------------------------------------ four-eyes names
 @pytest.mark.parametrize("variant", ["alice", "Alice", "ALICE", " alice ", "alice\t", "Al​ice", "ａｌｉｃｅ", "ALICE "])
-def test_same_person_in_any_spelling_cannot_sign_off(tmp_path, variant):
+def test_the_record_says_when_the_person_who_ran_it_confirmed_it(tmp_path, variant):
     res = run_pipeline(EX / "sales.csv", workdir=tmp_path / "w", policy_name="regulated", schema_path=SCHEMA, actor="alice")
-    with pytest.raises(DataPipeError, match="four-eyes"):
-        signoff(tmp_path / "w", res.run_id, variant)
-    assert signoff(tmp_path / "w", res.run_id, "  Bob   Jones ")["reviewer"] == "Bob Jones"
+    assert signoff(tmp_path / "w", res.run_id, variant)["same_person"] is True
+    assert [r["data"]["same_person"] for r in AuditLog(tmp_path / "w" / "audit.jsonl").records() if r["event"] == "signoff"] == [True]
+
+
+def test_a_run_is_confirmed_once_even_when_the_signoff_file_is_not_there_yet(tmp_path):
+    res = run_pipeline(EX / "sales.csv", workdir=tmp_path / "w", policy_name="regulated", schema_path=SCHEMA, actor="alice")
+    signoff(tmp_path / "w", res.run_id, "alice")
+    (res.run_dir / "signoff.json").unlink()                     # as a second confirmation arriving before the file is written sees it
+    with pytest.raises(DataPipeError, match="already"):
+        signoff(tmp_path / "w", res.run_id, "bob")
+    events = [r["event"] for r in AuditLog(tmp_path / "w" / "audit.jsonl").records() if r["event"].startswith("signoff")]
+    assert events == ["signoff", "signoff_refused"]
+
+
+def test_names_in_mapping_records_are_tidied_like_everywhere_else(wd):
+    prop, _ = make_proposal(wd, GOOD, actor="  Alice\u200b  Smith ")
+    assert prop["actor"] == "Alice Smith"
+    assert build_approved_schema(prop, reviewer="  Bob   Jones ", accept_review=True).provenance["approved_by"] == "Bob Jones"
 
 
 @pytest.mark.parametrize("variant", ["ALICE", "alice ", "Al​ice"])

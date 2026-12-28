@@ -228,7 +228,7 @@ def run_pipeline(input_path, *, workdir, policy_name, schema_path=None, analysis
         results, recon = backend.analyze(schema, spec)
         results["reconciliation"] = recon
         if survey:
-            results["survey"] = survey                    # inside the hashed results: what a second person signs covers them
+            results["survey"] = survey                    # inside the hashed results: what a person signs off covers them
         doc["results"] = results
         doc["results_sha256"] = sha256_of(results)
         audit.append("analysis_done", run_id, {"metrics": [m.name for m in spec.metrics],
@@ -245,7 +245,7 @@ def run_pipeline(input_path, *, workdir, policy_name, schema_path=None, analysis
         audit.append("export_done", run_id, {"file": clean["file"], "rows": clean["rows"], "sha256": clean["sha256"]}, actor)
 
         if policy.require_signoff:
-            return finish("PENDING_SIGNOFF", ["policy requires sign-off by a second person"])
+            return finish("PENDING_SIGNOFF", ["under this policy the result has to be checked and confirmed before it is used"])
         return finish("COMPLETED_WITH_WARNINGS" if doc["warnings"] else "COMPLETED")
 
     except DataPipeError as exc:
@@ -381,16 +381,32 @@ def signoff(workdir, run_id, reviewer, note=""):
         _refuse_signoff(workdir, run_id, reviewer, f"run status is {doc['status']}; only PENDING_SIGNOFF runs can be signed off")
     if (run_dir / "signoff.json").exists():
         _refuse_signoff(workdir, run_id, reviewer, "run has already been signed off")
-    if not reviewer or same_person(reviewer, doc["actor"]):
-        _refuse_signoff(workdir, run_id, reviewer, "four-eyes rule: the reviewer must be a different person than the one who ran it")
+    if not reviewer:
+        _refuse_signoff(workdir, run_id, reviewer, "the name of the person who checked is required")
     if sha256_of(doc["results"]) != doc["results_sha256"]:
         _refuse_signoff(workdir, run_id, reviewer, "results were modified after the run (hash mismatch); refusing to sign off")
     clean = (doc.get("outputs") or {}).get("clean_csv")
     if clean and (not (run_dir / clean["file"]).is_file() or _file_sha256(run_dir / clean["file"]) != clean["sha256"]):
         _refuse_signoff(workdir, run_id, reviewer, "the cleaned data file is missing or was modified after the run; refusing to sign off")
-    rec = AuditLog(Path(workdir) / "audit.jsonl").append(
-        "signoff", run_id, {"results_sha256": doc["results_sha256"], "note": note[:500]}, actor=reviewer)
+    # The person who ran the file may be the one who checks it; the record says so, so nobody reads it as an independent check.
+    same = same_person(reviewer, doc["actor"])
+    taken = []
+
+    def only_once(records):
+        # asked while the log is locked: two confirmations sent at the same moment cannot both pass the file check above
+        if any(r["event"] == "signoff" and r["run_id"] == run_id for r in records):
+            taken.append(True)
+            raise DataPipeError("run has already been signed off")
+
+    try:
+        rec = AuditLog(Path(workdir) / "audit.jsonl").append(
+            "signoff", run_id, {"results_sha256": doc["results_sha256"], "note": note[:500], "same_person": same},
+            actor=reviewer, guard=only_once)
+    except DataPipeError:
+        if taken:
+            _refuse_signoff(workdir, run_id, reviewer, "run has already been signed off")
+        raise
     out = {"run_id": run_id, "reviewer": reviewer, "ts": rec["ts"], "results_sha256": doc["results_sha256"],
-           "audit_hash": rec["hash"], "note": note[:500]}
+           "audit_hash": rec["hash"], "note": note[:500], "same_person": same}
     (run_dir / "signoff.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
     return out

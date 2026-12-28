@@ -208,7 +208,7 @@ def test_a_design_with_tags_still_says_that_nobody_has_signed(made):
     unsigned = {**doc, "status": "PENDING_SIGNOFF"}
     prs = presentation(deck.from_run(run, unsigned, [], language="uk", template=design_with("{{table frequencies:score}}", "{{rows}}")))
     for slide in prs.slides:
-        assert any(s.has_text_frame and s.text_frame.text == "ЩЕ НЕ ПІДПИСАНО другою особою" for s in slide.shapes)
+        assert any(s.has_text_frame and s.text_frame.text == "ЩЕ НЕ ПЕРЕВІРЕНО Й НЕ ПІДТВЕРДЖЕНО" for s in slide.shapes)
 
 
 def test_a_file_name_that_looks_like_a_tag_stays_a_text(made):

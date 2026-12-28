@@ -86,7 +86,13 @@ The app's page changes the type, `required`, `unique` and `pii`. Add the other k
 | --- | --- | --- |
 | `low` | kept | set aside |
 | `business` | masked | more than 5 % stop the run |
-| `regulated` | masked | any stops the run; a second person signs off |
+| `regulated` | masked | any stops the run |
+
+A row is set aside when a required value is missing, a value is of the wrong type, out of range, not in the allowed list, too long or not
+matching its pattern, repeated where it must be unique, or the line itself is broken. A whole run stops when a required column or every usable
+row is missing; under `business` also when more than 5 % of rows are bad or the column rules are not confirmed; under `regulated` on any bad
+row, any unknown column, or no saved column rules. A finished `regulated` result has to be checked and confirmed. The person who ran the file
+may confirm it; the audit log records that it was the same person, so this is not an independent check.
 
 ### Command line
 

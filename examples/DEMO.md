@@ -12,10 +12,10 @@ The script uses a temporary folder; nothing in the repository changes. It exits 
 | # | Show | Say |
 |---|---|---|
 | 1 | `map` on a file with renamed columns | The matcher only *suggests*. Offline here, so nothing left the machine. Every suggestion is checked against the real values. |
-| 2 | `approve-mapping` by a second person | One column was only 70% sure, so a human must accept it knowingly. The proposal is hash-sealed. |
+| 2 | `approve-mapping` by a different person (a colleague or a manager) | One column was only 70% sure, so a human must accept it knowingly. The proposal is hash-sealed. |
 | 3 | `run` with the approved schema | Same numbers as the original file. |
 | 4 | **Regulated + dirty file: BLOCKED** | This is the point of the tool: 8 of 10 rows are bad, so it refuses and never repairs silently. |
-| 5-7 | Sign-off: self-sign refused, second person accepted | Four-eyes is enforced by the tool. |
+| 5-7 | Sign-off: waits for a check, confirmed once, a second confirmation refused | The person who ran it may confirm; the log records that it was the same person. |
 | 8-9 | `verify-audit`, then an edit to the log | Tamper-evident: one changed word is detected. |
 | 10 | `--review`: the browser page | Reviewer sees evidence, exactly what was sent to the model, and decides per column. Try a manual remap. |
 

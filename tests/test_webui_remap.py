@@ -271,8 +271,8 @@ def test_long_and_control_character_headers_survive_the_whole_flow(wd, data):
     target = schema_from_dict({"name": "t", "columns": [{"name": "k", "type": "integer", "required": True, "unique": True},
                                                         {"name": "label", "type": "string"}]})
     tbl = read_source(data / "long.csv", max_bytes=10 ** 8)
-    from datapipe.mapping import clean_name
-    prop, _ = make_proposal(wd, [m(clean_name(header), "k")], tbl=tbl, name="long.csv", target=target)
+    from datapipe.mapping import _plain
+    prop, _ = make_proposal(wd, [m(_plain(header), "k")], tbl=tbl, name="long.csv", target=target)
     assert prop["items"][0]["status"] == "accepted" and prop["items"][0]["source"] == header     # exact, not cleaned
     s = svc(wd, data)
     res = approve(s, prop["proposal_sha256"], [{"target": "label", "source": "Label"}])

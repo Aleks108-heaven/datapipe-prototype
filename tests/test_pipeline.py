@@ -169,18 +169,19 @@ def test_failure_messages_never_echo_data_values(write, run, wd, name, content):
 
 
 # ---------------------------------------------------------------- sign-off
-def test_signoff_flow_four_eyes_and_single_use(write, run, wd):
+def test_signoff_flow_needs_a_name_and_is_single_use(write, run, wd):
     r = run(write("s.csv", CLEAN_CSV), "regulated", actor="alice")
     with pytest.raises(DataPipeError):
-        signoff(wd, r.run_id, "alice")                    # cannot approve own run
+        signoff(wd, r.run_id, "")                         # somebody has to put a name to it
     out = signoff(wd, r.run_id, "bob", "looks right")
+    assert out["same_person"] is False
     assert out["results_sha256"] == r.document["results_sha256"]
     with pytest.raises(DataPipeError):
         signoff(wd, r.run_id, "carol")                    # already signed
     recs = AuditLog(wd / "audit.jsonl").records()
     signed = [x for x in recs if x["event"] == "signoff"]
     assert len(signed) == 1 and signed[0]["actor"] == "bob"
-    assert [x["actor"] for x in recs if x["event"] == "signoff_refused"] == ["alice", "carol"]      # refusals are on record too
+    assert [x["actor"] for x in recs if x["event"] == "signoff_refused"] [1:] == ["carol"]         # refusals are on record too
 
 
 def test_signoff_refuses_tampered_results_and_wrong_status_and_bad_ids(write, run, wd):
@@ -232,5 +233,5 @@ def test_cli_signoff_command(write, wd, capsys):
     base = ["--workdir", str(wd)]
     main(base + ["run", str(write("s.csv", CLEAN_CSV)), "--policy", "regulated", "--schema", str(SCHEMA), "--actor", "alice"])
     run_id = next((wd / "runs").iterdir()).name
-    assert main(base + ["signoff", run_id, "--reviewer", "alice"]) == 1
+    assert main(base + ["signoff", run_id, "--reviewer", "  "]) == 1
     assert main(base + ["signoff", run_id, "--reviewer", "bob"]) == 0

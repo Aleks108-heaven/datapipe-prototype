@@ -317,13 +317,14 @@ class RunService:
         """Who signed this run off and when, or None."""
         try:
             doc = json.loads((run / "signoff.json").read_text(encoding="utf-8"))
-            return {"reviewer": str(doc["reviewer"]), "ts": str(doc["ts"]), "note": str(doc.get("note", ""))}
+            return {"reviewer": str(doc["reviewer"]), "ts": str(doc["ts"]), "note": str(doc.get("note", "")),
+                    "same_person": bool(doc.get("same_person"))}
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
     def sign_off(self, payload, fixed_reviewer=None):
-        """What `datapipe signoff` does, for a person who has only this page: the same function, so the same rules (a different person than the
-        one who ran it, unchanged results, once per run) and the same audit record."""
+        """What `datapipe signoff` does, for a person who has only this page: the same function, so the same rules (a name, unchanged results,
+        once per run) and the same audit record."""
         run_id = payload.get("run") if isinstance(payload, dict) else None
         if not isinstance(run_id, str) or not RUN_ID_RE.match(run_id):
             raise ApiError(404, "run not found")

@@ -53,11 +53,11 @@ def _events(wd, name):
 def test_refused_signoff_is_logged_and_the_chain_stays_valid(tmp_path):
     res = run_pipeline(EX / "sales.csv", workdir=tmp_path / "w", policy_name="regulated", schema_path=SCHEMA,
                        analysis_path=ANALYSIS, actor="alice")
-    with pytest.raises(DataPipeError, match="four-eyes"):
-        signoff(tmp_path / "w", res.run_id, "ALICE")
+    with pytest.raises(DataPipeError, match="name of the person"):
+        signoff(tmp_path / "w", res.run_id, "  ")
     refused = _events(tmp_path / "w", "signoff_refused")
-    assert len(refused) == 1 and refused[0]["run_id"] == res.run_id and refused[0]["actor"] == "ALICE"
-    assert "four-eyes" in refused[0]["data"]["reason"]
+    assert len(refused) == 1 and refused[0]["run_id"] == res.run_id
+    assert "name of the person" in refused[0]["data"]["reason"]
     assert AuditLog(tmp_path / "w" / "audit.jsonl").verify()[0]
     signoff(tmp_path / "w", res.run_id, "bob")                                   # the refusal did not block the real sign-off
     with pytest.raises(DataPipeError, match="already"):

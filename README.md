@@ -14,7 +14,7 @@ with behaviour controlled by three policy tiers (`low`, `business`, `regulated`)
         --schema examples/schema_sales.json --analysis examples/analysis_sales.json --actor alice
     python -m datapipe run examples/sales_dirty.csv --policy regulated --schema examples/schema_sales.json
     python -m datapipe infer examples/sales.csv         # propose a schema
-    python -m datapipe signoff <run_id> --reviewer bob  # regulated runs need a *different* person
+    python -m datapipe signoff <run_id> --reviewer bob  # regulated runs are checked, then confirmed
     python -m datapipe verify-audit
     python -m datapipe app                              # the same thing in your browser: pick a file, run, read the results
 
@@ -93,7 +93,7 @@ Design rules:
 
 1. **The LLM only suggests.** It sees column names, value *shapes* (`2026-01-05` -> `9{4}-9{2}-9{2}`) and, in the `low` tier only, up to 3 samples from columns that do not look personal. It never sees full rows and never does analysis. `regulated` refuses any external provider; `--dry-run` prints exactly what would be sent.
 2. **Every suggestion is verified against the real values**: names must exist, mappings are one-to-one, and the source values must actually parse as the target type (>= 98%). Contradicted mappings are rejected; low confidence, duplicates in a unique target, empty columns, or several equally plausible columns with uncorroborating names become `needs_review`.
-3. **A different person approves** (`approve-mapping`, four-eyes). Rejected items can never be included; `needs_review` items only with `--accept-review`; required targets must end up mapped. The proposal is hash-sealed, so edits after the fact are refused.
+3. **A different person approves**, for example a colleague or a manager (`approve-mapping`, four-eyes). Rejected items can never be included; `needs_review` items only with `--accept-review`; required targets must end up mapped. The proposal is hash-sealed, so edits after the fact are refused.
 4. **Traceable:** the approved schema carries provenance (proposal hash, proposer, approver, provider/model) that is copied into every run's `result.json`; audit events record hashes, never data.
 5. The Anthropic provider uses explicit model selection (`--model` / `DATAPIPE_LLM_MODEL`) and `ANTHROPIC_API_KEY`; nothing is sent unless you pick it.
 6. **Local or free models** use `--provider openai-compat`, which speaks the OpenAI-style `/chat/completions` API (Ollama, LM Studio, llama.cpp, vLLM, or hosted free tiers such as Groq / OpenRouter). The default URL is Ollama's:
@@ -147,7 +147,7 @@ When the provider missed a column or picked the wrong one, the reviewer can map 
 
 - **Not production-ready.** No independent security review. Treat as a design-proving prototype.
 - CSV/TSV files above 100 MB are streamed (see "Big files"); JSON, JSON Lines and SQL dumps are processed in memory (size limit 150-300 MB and an estimated-RAM limit of 6 GB by default, both overridable per run). Rows are loaded into the analysis engine through a temporary CSV file and `COPY` (a row-by-row load ran at ~100-1,000 rows/s and made the old 100 MB limit unreachable).
-- Identity is self-asserted (`--actor` / OS user). Four-eyes sign-off needs real authentication in a product.
+- Identity is self-asserted (`--actor` / OS user). The person who ran a file may also confirm its result (the audit log records that), so sign-off is not an independent check; a product that needs one must require a second, authenticated person.
 - The audit log detects edits, deletions and reordering, but not removal of its *tail*; store the printed head hash elsewhere.
 - SQL dumps: SQLite-compatible only (MySQL/Postgres dumps fail loudly). SQLite stores decimals as floats, so money read from SQL is converted via shortest repr and flagged with a warning.
 - Auto-inference can only guess types; it cannot know meaning, uniqueness, or PII (it flags names that look like PII).
@@ -177,7 +177,7 @@ Scope: the whole code base, by reading the code and by running working attacks a
 
 **Still open (not fixed):**
 
-- Identity is self-asserted (`--actor`, `--reviewer`): anyone who can run the tool or write the audit log can claim to be anyone, so four-eyes is a process control, not a security boundary. Real authentication is the biggest gap for the `regulated` tier.
+- Identity is self-asserted (`--actor`, `--reviewer`): anyone who can run the tool or write the audit log can claim to be anyone, so sign-off and mapping approval are process controls, not a security boundary. Real authentication is the biggest gap for the `regulated` tier.
 - The audit log is tamper-evident, not tamper-proof: removing its tail is invisible unless the head hash is stored elsewhere.
 - The review UI's secret link doubles as the session cookie value and lasts until the server stops; anyone who sees the link (terminal scrollback, shared screen) can act as the reviewer on that machine. Use `--reviewer` and keep the server short-lived.
 - A saved LLM API key (Settings page) is kept in the Windows Credential Manager on Windows (encrypted for the person's Windows login, no file holds it; a key left in the old `llm.json` is moved there on first use). On macOS and Linux it is plain text in the user's own folder, protected only by file permissions (owner-only), and a backup or synced profile may copy it; the macOS Keychain and the Linux Secret Service are not used because their command-line tools would put the key on a command line any program can read. On Windows, if the Credential Manager refuses, the file is used instead (`DATAPIPE_KEY_STORE=file` chooses it). Neither place stops a program running as the same person from asking for the key.
@@ -211,7 +211,7 @@ Scope: the whole code base, by reading the code and by running working attacks a
   - Two stale screenshots in the repository root were replaced with current renders (light, phone).
 - **Local / free LLM provider** (`--provider openai-compat`): any OpenAI-compatible `/chat/completions` server (Ollama, LM Studio, llama.cpp, vLLM, hosted free tiers). A loopback URL is egress `local` (shapes only, payload still stored and shown in the UI, no key needed); other hosts are `cloud` and need `DATAPIPE_LLM_API_KEY`. `regulated` still refuses every LLM.
 - **First real-model run** (Ollama 0.35, Windows) found a real bug: a 3B model returned almost-valid JSON (a stray `]` per item) and the strict parser refused it. The parser stays strict; the provider now asks for schema-constrained output (`response_format`), with one retry without it for servers that reject the parameter. Results are in the LLM section above.
-- **Demo:** `examples/demo.py` runs map -> four-eyes approve -> run -> regulated block on dirty data -> sign-off (self-sign refused) -> audit verify -> tamper detected, in a temporary folder, and exits 1 if any step differs from the script. `--pause` for presenting, `--review` to end in the browser UI. `examples/DEMO.md` has the talk track and the honest caveats.
+- **Demo:** `examples/demo.py` runs map -> four-eyes approve -> run -> regulated block on dirty data -> sign-off (a second one refused) -> audit verify -> tamper detected, in a temporary folder, and exits 1 if any step differs from the script. `--pause` for presenting, `--review` to end in the browser UI. `examples/DEMO.md` has the talk track and the honest caveats.
 - **Tests:** 281 -> 288 (provider cases, schema-constrained output and fallback, unsaved-work guard, status strip and jump, legend). The browser-test fixture now accepts `beforeunload` prompts and answers `confirm()` per test.
 - **Environment note:** a broken pytest plugin in some global Python installs (`langsmith` with a pydantic version mismatch) crashes pytest at start-up; `pyproject.toml` now switches that plugin off (`-p no:langsmith_plugin`), so plain `python -m pytest` works; if another global plugin breaks pytest, run with `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` or use a virtual environment. Unrelated to this project.
 

@@ -495,7 +495,7 @@ def test_the_create_a_proposal_form_in_ukrainian(ukpage, app):
     page.select_option("#prop-schema", label=page.locator("#prop-schema option", has_text="schema_sales.json").first.inner_text())
     page.locator("#prop-go").click()
     expect(page.locator("#prop-flash")).to_contain_text("Пропозицію для sales_renamed.csv створено. Підтверджено: 5 · Потребують перевірки: 1 · Відхилено: 0.")
-    expect(page.locator("#prop-flash")).to_contain_text("Схвалити її має інша людина, не olena")
+    expect(page.locator("#prop-flash")).to_contain_text("Схвалити її має інша людина, не olena, наприклад колега чи керівник")
     check_screen(page, "review list, a proposal was created")
 
 

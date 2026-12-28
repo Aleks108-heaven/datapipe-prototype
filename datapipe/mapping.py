@@ -38,8 +38,14 @@ def egress_mode(policy, provider: MappingProvider) -> str:
     return "shapes+samples" if policy.llm == "cloud" else "shapes"
 
 
-def clean_name(name):
-    return _CTRL.sub(" ", str(name))[:MAX_NAME]
+def _plain(text):
+    """A column name from a file or a model, safe to show: control characters out, length capped, otherwise untouched."""
+    return _CTRL.sub(" ", str(text))[:MAX_NAME]
+
+
+def _person(name):
+    """A person's name as it is recorded: normalised like everywhere else, and capped."""
+    return clean_name(name)[:MAX_NAME]
 
 
 def shape_of(value) -> str:
@@ -91,7 +97,7 @@ def build_request(table, target, mode):
             counts[s] = counts.get(s, 0) + 1
         top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:3]
         entry = {
-            "name": clean_name(name),
+            "name": _plain(name),
             "inferred_type": infer_type(present),
             "null_rate": round(1 - len(present) / len(raw), 3) if raw else 0.0,
             "distinct_ratio": round(len({str(v) for v in present}) / len(present), 3) if present else 0.0,
@@ -164,11 +170,11 @@ def verify_items(raw_items, table, target, *, min_confidence, min_parse_rate):
 
     used_s, used_t, items = set(), set(), []
     for raw in sorted(raw_items, key=lambda m: -m["confidence"]):     # stable: ties keep provider order
-        item = {"source": raw["source"][:MAX_NAME * 4], "target": clean_name(raw["target"]),
+        item = {"source": raw["source"][:MAX_NAME * 4], "target": _plain(raw["target"]),
                 "confidence": round(raw["confidence"], 3), "rationale": raw["rationale"],
                 "evidence": None, "status": None, "reasons": []}
         src_name = raw["source"] if raw["source"] in sources else next(
-            (s for s in sources if clean_name(s) == raw["source"]), None)
+            (s for s in sources if _plain(s) == raw["source"]), None)
         if src_name is None:
             item.update(status="rejected", reasons=["source column does not exist in the file"])
         elif raw["target"] not in targets:
@@ -236,7 +242,7 @@ def verify_manual_pair(table, target, source, target_name, *, min_parse_rate):
 # ------------------------------------------------------------------ proposal
 def propose_mapping(table, target, provider, policy, *, input_name, actor=None, audit=None,
                     min_confidence=0.8, min_parse_rate=0.98, read_options=None):
-    actor = clean_name(actor) or default_actor()
+    actor = _person(actor) or default_actor()
     mode = egress_mode(policy, provider)
     request = build_request(table, target, "shapes+samples" if mode == "shapes+samples" else "shapes")
     result = provider.propose(request)
@@ -308,7 +314,7 @@ def build_approved_schema(proposal, *, reviewer, accept_review=False, include=No
             for the same target, and its source may not also be used by another mapping.
     """
     verify_proposal_integrity(proposal)
-    reviewer = clean_name(reviewer)
+    reviewer = _person(reviewer)
     if not reviewer or same_person(reviewer, proposal["actor"]):
         raise DataPipeError("four-eyes rule: the reviewer must be a different person than the one who proposed it")
     include, exclude = set(include or ()), set(exclude or ())
@@ -411,14 +417,14 @@ def log_refusal(workdir, event, proposal, reviewer, reason):
     try:
         AuditLog(f"{workdir}/audit.jsonl").append(
             event, None, {"proposal_sha256": str((proposal or {}).get("proposal_sha256", ""))[:64], "reason": str(reason)[:300]},
-            actor=clean_name(reviewer) or None)
+            actor=_person(reviewer) or None)
     except Exception:
         pass
 
 
 def approve_mapping(proposal, *, reviewer, accept_review=False, include=None, exclude=None, note="",
                     workdir=None, schema_file=None, manual=None, verify_manual=None):
-    reviewer = clean_name(reviewer)
+    reviewer = _person(reviewer)
     try:
         schema = build_approved_schema(proposal, reviewer=reviewer, accept_review=accept_review,
                                        include=include, exclude=exclude, note=note,
@@ -434,7 +440,7 @@ def approve_mapping(proposal, *, reviewer, accept_review=False, include=None, ex
 
 
 def reject_mapping(proposal, *, reviewer, note, workdir):
-    reviewer = clean_name(reviewer)
+    reviewer = _person(reviewer)
     try:
         verify_proposal_integrity(proposal)
         if not reviewer:

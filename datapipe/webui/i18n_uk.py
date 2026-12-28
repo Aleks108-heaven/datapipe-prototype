@@ -51,8 +51,8 @@ UI = {
     "No proposals found.": "Пропозицій не знайдено.",
     "Looking in: {0}": "Пошук у: {0}",
     "Create a proposal": "Створити пропозицію",
-    "Use this when a file’s column names are not the ones in your schema (for example “E-mail” instead of “email”). The program guesses which file column is which schema column and checks every guess against the real values in the file. Nothing leaves this computer. A different person then reviews the proposal on this page.":
-        "Користуйтеся цим, коли назви стовпців файлу не збігаються з назвами у вашій схемі (наприклад, “E-mail” замість “email”). Програма вгадує, який стовпець файлу якому стовпцю схеми відповідає, і перевіряє кожну здогадку за справжніми значеннями у файлі. Нічого не залишає цей комп’ютер. Потім інша людина перевіряє пропозицію на цій сторінці.",
+    "Use this when a file’s column names are not the ones in your schema (for example “E-mail” instead of “email”). The program guesses which file column is which schema column and checks every guess against the real values in the file. Nothing leaves this computer. A different person, for example a colleague or a manager, then reviews the proposal on this page.":
+        "Користуйтеся цим, коли назви стовпців файлу не збігаються з назвами у вашій схемі (наприклад, “E-mail” замість “email”). Програма вгадує, який стовпець файлу якому стовпцю схеми відповідає, і перевіряє кожну здогадку за справжніми значеннями у файлі. Нічого не залишає цей комп’ютер. Потім інша людина (колега чи керівник) перевіряє пропозицію на цій сторінці.",
     "Schema (the file’s columns are matched to this)": "Схема (до неї зіставляються стовпці файлу)",
     "Your name (recorded as the proposer)": "Ваше ім’я (записується як автор пропозиції)",
     "To create a proposal, choose {0}.": "Щоб створити пропозицію, потрібні: {0}.",
@@ -61,8 +61,8 @@ UI = {
     "Not in the list? Add it on the Run a file tab, where you can paste its full path.":
         "Немає в списку? Додайте його на вкладці “Запуск файлу”, де можна вставити повний шлях до файлу.",
     "Proposal created for {0}. {1}.": "Пропозицію для {0} створено. {1}.",
-    "Open it below to review it. A different person than {0} must approve it, so type another name there.":
-        "Відкрийте її нижче, щоб перевірити. Схвалити її має інша людина, не {0}, тож введіть там інше ім’я.",
+    "Open it below to review it. A different person than {0}, for example a colleague or a manager, must approve it, so type that name there.":
+        "Відкрийте її нижче, щоб перевірити. Схвалити її має інша людина, не {0}, наприклад колега чи керівник, тож введіть там її ім’я.",
     "Prefer the command line?": "Віддаєте перевагу командному рядку?",
     "Only the command line can ask a language model instead of the built-in matcher (see Settings). Put --workdir first and make it this work folder, or the proposal is saved where this page does not look:":
         "Лише командний рядок може звернутися до мовної моделі замість вбудованого автономного засобу зіставлення (див. Налаштування). Вкажіть --workdir першим і задайте цю робочу папку, інакше пропозицію буде збережено там, де ця сторінка не шукає:",
@@ -98,8 +98,8 @@ UI = {
         "Цю пропозицію змінили після створення, тому її не можна ні схвалити, ні відхилити тут. Створіть нову за допомогою “datapipe map”.",
     "To reject, add {0}.": "Щоб відхилити, додайте {0}.",
     " and ": " та ",
-    "Note: the reviewer must be a different person than the proposer ({0}).":
-        "Зверніть увагу: перевіряти має інша особа, ніж та, що запропонувала ({0}).",
+    "Note: the reviewer must be someone other than the proposer ({0}), for example a colleague or a manager.":
+        "Зверніть увагу: перевіряти має не той, хто запропонував ({0}), а, наприклад, колега чи керівник.",
     "Include": "Включити",
     "Exclude": "Виключити",
     "Decision for {0}": "Рішення щодо {0}",
@@ -194,7 +194,7 @@ UI = {
     "Done, with warnings": "Готово, із попередженнями",
     "Finished. Some rows were set aside; the list and the reasons are in the files below.":
         "Завершено. Деякі рядки відкладено; їх перелік і причини — у файлах нижче.",
-    "Waiting for a second person": "Очікує другу особу",
+    "Waiting for a check": "Чекає перевірки",
     "Stopped by the policy": "Зупинено політикою",
     "The policy refused to produce results. The reasons are listed below.": "Політика відмовила у створенні результатів. Причини наведено нижче.",
     "Could not finish": "Не вдалося завершити",
@@ -205,8 +205,7 @@ UI = {
         "Low (низька): персональні стовпці залишаються як є. Для даних, що не є чутливими.",
     "Business: personal columns are masked in the outputs. A small share of bad rows is tolerated (5%).":
         "Business (бізнес): персональні стовпці маскуються у вихідних файлах. Невелика частка помилкових рядків допускається (5%).",
-    "Regulated: stricter. Any bad row stops the run, and a second person must sign off.":
-        "Regulated (регульована): суворіше. Будь-який помилковий рядок зупиняє запуск, і результат має підтвердити друга особа.",
+    "Regulated: strict. Any bad row or unknown column stops the run, so that nothing incomplete is used. A finished result has to be checked and confirmed.": "Regulated (суворий): будь-який поганий рядок або невідомий стовпець зупиняє запуск, щоб не використати неповні дані. Готовий результат треба перевірити й підтвердити.",
     "chosen by you": "вибрано вами",
     "Choose a file…": "Виберіть файл…",
     "No data files found": "Файлів даних не знайдено",
@@ -434,7 +433,7 @@ UI = {
     "Next: look at the columns": "Далі: переглянути стовпці",
     "Nothing personal (keep everything as it is)": "Нічого особистого (залишити все як є)",
     "Names, e-mails or other personal data (hide them in the result)": "Імена, пошта чи інші персональні дані (приховати в результаті)",
-    "Official or medical data (strict: a second person signs)": "Офіційні чи медичні дані (суворо: підписує друга людина)",
+    "Official or medical data (strict: stops at any error)": "Офіційні чи медичні дані (суворо: зупиняється на будь-якій помилці)",
     "datapipe checks every row of your table, sets the bad ones aside with the reason, and gives you a clean file and a report. Your original is never changed, and nothing leaves this computer.":
         "datapipe перевіряє кожен рядок вашої таблиці, відкладає проблемні рядки з поясненням і дає вам чистий файл та звіт. Оригінал ніколи не змінюється, і нічого не залишає цей комп’ютер.",
     "This kind of file is new to datapipe. Press the button: it reads the file and suggests what each column should hold, and you only confirm.":
@@ -492,8 +491,8 @@ UI = {
     "a small file of questions in SQL (totals, groupings). Without it the report has a summary of every column.":
         "невеликий файл із запитами SQL (підсумки, групування). Без нього у звіті буде зведення по кожному стовпцю.",
     "the folders the app looks in, and the list of files you chose before.": "папки, у яких програма шукає файли, і список файлів, вибраних раніше.",
-    "for a file whose columns are named differently from the schema (“E-mail” instead of “email”): the program proposes which is which, a second person confirms.":
-        "для файлу, де стовпці названо інакше, ніж у схемі («E-mail» замість «email»): програма пропонує відповідність, друга людина підтверджує.",
+    "for a file whose columns are named differently from the schema (“E-mail” instead of “email”): the program proposes which is which, and a colleague or a manager confirms.":
+        "для файлу, де стовпці названо інакше, ніж у схемі («E-mail» замість «email»): програма пропонує відповідність, а колега чи керівник підтверджує.",
     "your name, the usual policy, light or dark, language, size limits, an optional language model, and a check that the audit log is unchanged.":
         "ваше ім’я, звична політика, світла чи темна тема, мова, ліміти розміру, необов’язкова мовна модель і перевірка, що журнал аудиту не змінено.",
     "Which policy to choose": "Яку політику вибрати",
@@ -517,21 +516,18 @@ UI = {
     "Sum": "Сума",
     "hidden": "приховано",
     "Only the rows that passed every check are counted here.": "Тут враховано лише рядки, що пройшли всі перевірки.",
-    "Finished. Under this policy the result only counts once a second person has looked at it and signed it, further down on this page.":
-        "Завершено. За цією політикою результат чинний лише після того, як друга людина перегляне його й підпише нижче на цій сторінці.",
+    "Finished. Under this policy the result counts only after it has been checked and confirmed, further down on this page.": "Готово. За цим рівнем результат дійсний лише після перевірки та підтвердження, нижче на цій сторінці.",
     "Signed off": "Підписано",
     "Signed off by {0} on {1}. Run by {2}.": "Підписано: {0}, {1}. Запуск виконано: {2}.",
     "Note: {0}": "Примітка: {0}",
-    "Sign-off by a second person": "Підпис другої людини",
-    "Who is it? Any colleague who did not make this run and can judge the data: a team lead, another analyst, a data protection officer. They come to this computer (or you call them over), look at the numbers, the preview and the rows set aside, and sign with their own name.":
-        "Хто це? Будь-який колега, який не робив цього запуску й може оцінити дані: керівник групи, інший аналітик, відповідальний за захист даних. Він підходить до цього комп’ютера, дивиться на числа, попередній перегляд і відкладені рядки та підписує своїм іменем.",
-    "Both names go into the audit log. The program does not check who is typing, so this is an agreement between people, not a lock. Working alone? Then the regulated policy is not for you: choose business.":
-        "Обидва імені потрапляють до журналу аудиту. Програма не перевіряє, хто саме друкує, тож це домовленість між людьми, а не замок. Працюєте самі? Тоді політика regulated не для вас: виберіть business.",
-    "Name of the second person": "Ім’я другої людини",
+    "Check and confirm the result": "Перевірка та підтвердження результату",
+    "Why: under this level a result is used only after it has been looked at. Check the numbers, the preview and the rows set aside; to compare, you can open your original file in another program. The person who ran the file may confirm it.": "Навіщо: за цим рівнем результатом користуються лише після того, як його переглянули. Перевірте цифри, попередній перегляд і відкладені рядки; для порівняння можна відкрити свій вихідний файл в іншій програмі. Підтвердити може й той, хто запускав файл.",
+    "The name goes into the audit log, which also notes when it is the person who ran the file. The program does not check who is typing.": "Ім’я потрапляє до журналу аудиту, і там позначено, якщо це та сама людина, що запускала файл. Програма не перевіряє, хто саме друкує.",
+    "Confirmed by {0} on {1}, who also ran the file.": "Підтверджено: {0}, {1}. Ця ж людина запускала файл.",
+    "Name of the person who checked": "Хто перевірив (ім’я)",
     "Note (optional)": "Примітка (необов’язково)",
     "I have checked it: sign off": "Я все перевірив(-ла): підписати",
-    "This run was made by {0}. Someone else has to sign it.": "Цей запуск виконано: {0}. Підписати має хтось інший.",
-    "To sign, the second person types their own name.": "Щоб підписати, друга людина вводить своє ім’я.",
+    "To confirm, the person who checked types their name.": "Щоб підтвердити, той, хто перевірив, вводить своє ім’я.",
     # ---- tables
     "How often each value occurs": "Як часто трапляється кожне значення",
     "Average, median and spread of the numbers": "Середнє, медіана та розкид чисел",
@@ -657,8 +653,7 @@ SERVER = {
         "рядків більше, ніж уміщує аркуш Excel (1 048 576); скористайтеся файлом CSV",
     "run has already been signed off": "цей запуск уже підписано",
     "run status is {0}; only PENDING_SIGNOFF runs can be signed off": "стан запуску: {0}; підписати можна лише запуск зі станом PENDING_SIGNOFF",
-    "four-eyes rule: the reviewer must be a different person than the one who ran it":
-        "правило чотирьох очей: підписати має не та людина, яка робила запуск",
+    "the name of the person who checked is required": "потрібне ім’я того, хто перевірив",
     "results were modified after the run (hash mismatch); refusing to sign off":
         "результати змінено після запуску (не збігається контрольна сума); підпис відхилено",
     "the cleaned data file is missing or was modified after the run; refusing to sign off":
@@ -847,7 +842,7 @@ SERVER = {
     "required columns missing from file: {0}": "у файлі бракує обов’язкових стовпців: {0}",
     "unexpected columns not in schema (schema drift): {0}": "неочікувані стовпці, яких немає в схемі (відхилення від схеми): {0}",
     "policy requires a registered, versioned schema (--schema)": "політика вимагає зареєстрованої схеми з версією (--schema)",
-    "policy requires sign-off by a second person": "політика вимагає підтвердження другою особою",
+    "under this policy the result has to be checked and confirmed before it is used": "за цим рівнем результат перед використанням треба перевірити й підтвердити",
     "schema was inferred; review proposed_schema.json, then re-run with --schema (or --accept-inferred to accept it as is)":
         "схему було виведено автоматично; перегляньте proposed_schema.json, потім запустіть ще раз із --schema (або з --accept-inferred, щоб прийняти її як є)",
     "{0} row(s) quarantined and excluded from results": "рядків відкладено й виключено з результатів: {0}",
@@ -869,7 +864,7 @@ SERVER = {
     "the weight column holds numbers too large to weight with": "у стовпці ваг числа завеликі, щоб ними зважувати",
     "the weights are used to 12 decimal places": "ваги враховано з точністю до 12 знаків після коми",
     "{0} row(s) with an empty or zero weight are left out": "не враховано рядків із порожньою або нульовою вагою: {0}",
-    "NOT YET SIGNED by a second person": "ЩЕ НЕ ПІДПИСАНО другою особою",
+    "NOT YET CHECKED AND CONFIRMED": "ЩЕ НЕ ПЕРЕВІРЕНО Й НЕ ПІДТВЕРДЖЕНО",
     "PowerPoint files need the library python-pptx: start datapipe with the launcher's update option, or pip install python-pptx": "для файлів PowerPoint потрібна бібліотека python-pptx: запустіть datapipe через запускач з оновленням або виконайте pip install python-pptx",
     "a presentation holds at most {0} tables at a time": "в одну презентацію вміщується не більше таблиць, ніж {0}",
     "choose at least one table for the presentation": "виберіть для презентації хоча б одну таблицю",

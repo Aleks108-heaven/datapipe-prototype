@@ -184,12 +184,11 @@ def test_regulated_from_the_draft_to_the_second_signature_without_a_terminal(pag
     page.locator("#run-go").click()
     expect(page.locator("#sign-form")).to_be_visible(timeout=60000)
     expect(page.locator("#run-policy-used")).to_have_text("policy: regulated")
-    page.locator("#sign-name").fill("  OLENA ")
     expect(page.locator("#sign-go")).to_be_disabled()
-    expect(page.locator("#sign-why")).to_contain_text("Someone else has to sign it")
-    page.locator("#sign-name").fill("Taras")
+    expect(page.locator("#sign-why")).to_contain_text("types their name")
+    page.locator("#sign-name").fill("  OLENA ")                                  # the one who ran it may confirm it
     page.locator("#sign-go").click()
-    expect(page.locator("#signed")).to_contain_text("Signed off by Taras")
+    expect(page.locator("#signed")).to_contain_text("who also ran the file")
     expect(page.locator("#sign-form")).to_have_count(0)
     events = [json.loads(x)["event"] for x in (app.work / "audit.jsonl").read_text(encoding="utf-8").splitlines()]
     assert events[-1] == "signoff"
@@ -203,7 +202,6 @@ def test_the_server_holds_the_sign_off_rules_whatever_the_page_sends(app):
     assert res.status == "PENDING_SIGNOFF"
     c = Client(app).login()
     sign = lambda **kw: c.json("POST", "/api/run/signoff", {"run": res.run_id, "reviewer": "Taras", **kw})       # noqa: E731
-    assert sign(reviewer="olena")[0] == 409 and "four-eyes" in sign(reviewer="olena")[1]["error"]
     assert sign(reviewer="")[0] == 400 and sign(reviewer=["x"])[0] == 400 and sign(note=5)[0] == 400
     assert sign(run="../../x")[0] == 404 and sign(run=None)[0] == 404
     assert c.req("POST", "/api/run/signoff", {"run": res.run_id, "reviewer": "Taras"}, headers={"X-DataPipe-CSRF": "no"})[0] == 403

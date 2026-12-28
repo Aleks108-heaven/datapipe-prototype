@@ -165,7 +165,7 @@ def test_full_review_flow_override_four_eyes_and_lock_after_approval(page, ui):
     page.locator("#reviewer").fill("alice")
     expect(why).to_contain_text("add a note")
     page.locator("#note").fill("Checked the export spec: 'Ordered On' is the order date.")
-    expect(why).to_contain_text("must be a different person")
+    expect(why).to_contain_text("must be someone other than the proposer")
     expect(approve).to_be_enabled()
     shot(page, "3-ready-to-approve")
 
