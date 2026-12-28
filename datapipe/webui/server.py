@@ -300,12 +300,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, {"/api/settings/llm": store.save_llm_connection, "/api/settings/llm/check": store.check_llm_connection,
                                         "/api/settings/llm/clear": lambda _payload: store.clear_llm_connection()}[path](payload))
             if path in ("/api/run/start", "/api/run/draft-schema", "/api/run/check", "/api/run/sample", "/api/run/add-file", "/api/run/forget-files", "/api/run/open-folder",
-                        "/api/run/save-schema", "/api/run/signoff", "/api/run/table", "/api/run/deck") \
+                        "/api/run/save-schema", "/api/run/signoff", "/api/run/table", "/api/run/deck", "/api/run/form") \
                     and self.server.runner is not None:
                 runner = self.server.runner
                 action = {"/api/run/start": runner.start, "/api/run/draft-schema": runner.draft_schema, "/api/run/check": runner.check,
                           "/api/run/add-file": runner.add_file, "/api/run/forget-files": runner.forget_files, "/api/run/open-folder": runner.open_folder,
-                          "/api/run/save-schema": runner.save_schema, "/api/run/table": runner.table, "/api/run/deck": runner.deck, "/api/run/signoff": lambda p: runner.sign_off(p, self.server.service.fixed_reviewer),
+                          "/api/run/save-schema": runner.save_schema, "/api/run/table": runner.table, "/api/run/deck": runner.deck, "/api/run/form": runner.form, "/api/run/signoff": lambda p: runner.sign_off(p, self.server.service.fixed_reviewer),
                           "/api/run/sample": lambda _payload: runner.make_sample()}[path]
                 return self._json(200, action(payload))
             if path == "/api/proposals" and self.server.runner is not None:         # a new mapping proposal; the lists it picks from are the runner's

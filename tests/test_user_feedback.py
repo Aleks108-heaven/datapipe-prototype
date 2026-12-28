@@ -343,3 +343,12 @@ def test_hints_say_what_can_be_done_with_a_file_and_make_the_table(app, page):
     assert page.locator("#table-kind").input_value() == "crosstab"
     hints.locator("li", has_text="month by month").get_by_role("button").click()
     expect(page.locator("#table-out")).to_contain_text("2026-02")
+
+
+def test_an_empty_form_is_downloaded_from_the_page(app, page):
+    from playwright.sync_api import expect
+    page.locator("#form-box summary").click()
+    with page.expect_download() as download:
+        page.locator("#form-go").click()
+    assert download.value.suggested_filename.endswith("-form.xlsx")
+    expect(page.locator("#form-msg")).to_contain_text("Downloads")

@@ -130,6 +130,11 @@ def build_parser():
     sv.add_argument("run_id")
     sv.add_argument("-o", "--out", help="file to write (default: <run_id>.sav in the run's folder)")
 
+    fm = sub.add_parser("form", help="write an empty Excel form for a schema, to be filled in and checked afterwards")
+    fm.add_argument("schema")
+    fm.add_argument("--language", choices=["en", "uk"], default="en")
+    fm.add_argument("-o", "--out", help="file to write (default: <schema name>-form.xlsx here); an existing file is not replaced")
+
     sub.add_parser("verify-audit", help="check the audit log hash chain")
     sub.add_parser("policies", help="show the policy tiers")
     return p
@@ -174,6 +179,8 @@ def main(argv=None):
             return _cmd_deck(args)
         if args.cmd == "sav":
             return _cmd_sav(args)
+        if args.cmd == "form":
+            return _cmd_form(args)
         if args.cmd in ("review", "app"):
             return _cmd_review(args)
         if args.cmd == "map":
@@ -244,6 +251,18 @@ def _cmd_sav(args):
     out = Path(args.out) if args.out else run / f"{args.run_id}.sav"
     out.write_bytes(savout.build(run))
     print(f"SPSS file: {out}")
+    return 0
+
+
+def _cmd_form(args):
+    from . import formout
+    from .schema import load_schema
+    out = Path(args.out) if args.out else Path(f"{Path(args.schema).stem}-form.xlsx")
+    if out.exists():                                        # it may be a form somebody has already filled in
+        print(f"error: {out} already exists; give another name with -o", file=sys.stderr)
+        return 1
+    out.write_bytes(formout.build(load_schema(args.schema), language=args.language))
+    print(f"form: {out}")
     return 0
 
 

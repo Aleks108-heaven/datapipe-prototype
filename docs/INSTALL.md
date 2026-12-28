@@ -8,7 +8,7 @@ On the [project page](https://github.com/Aleks108-heaven/datapipe-prototype) pre
 
 If you have Git and prefer a terminal: `python -m pip install git+https://github.com/Aleks108-heaven/datapipe-prototype.git` (Mac/Linux: `python3` if `python` is not found). It installs datapipe and its three libraries (DuckDB, openpyxl, python-pptx). Check it: `python -m datapipe policies` prints three lines.
 
-A Ukrainian step-by-step guide for people who use the app: [TESTER_GUIDE.md](TESTER_GUIDE.md).
+What the app does and how to use it: [GUIDE_EN.md](GUIDE_EN.md), [GUIDE_UK.md](GUIDE_UK.md). A Ukrainian step-by-step guide with installation: [TESTER_GUIDE.md](TESTER_GUIDE.md).
 
 ## 2. Start it
 

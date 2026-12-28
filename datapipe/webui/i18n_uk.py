@@ -587,6 +587,13 @@ UI = {
     "Show: {0}": "Показати: {0}",
     "Show": "Показати",
     "A table that is shown can be added to a PowerPoint presentation.": "Показану таблицю можна додати до презентації PowerPoint.",
+    "Download the empty form (.xlsx)": "Завантажити порожню форму (.xlsx)",
+    "The form was saved to your Downloads folder: {0}": "Форму збережено в папку «Завантаження»: {0}",
+    "Empty Excel form to hand out": "Порожня форма Excel для заповнення",
+    "For collecting data from other people. The form has the columns, hints and lists of the chosen rules. When it comes back filled in, check it here: pasting can get past the lists in Excel.": "Щоб збирати дані від інших людей. У формі є колонки, підказки та списки з вибраних правил. Коли її повернуть заповненою, перевірте тут: вставлянням списки в Excel можна обійти.",
+    "Rules of the columns": "Правила колонок",
+    "More about this": "Докладніше",
+    "Save a key only for a server you trust.": "Зберігайте ключ лише для сервера, якому довіряєте.",
 }
 
 # Sentences written by the server (and by the pipeline, for the reasons of a run). Where a sentence carries a value, the value is {0}.
@@ -895,6 +902,8 @@ SERVER = {
     "slide {0} of the design: a table of {1} rows does not fit below its tag; move the box up or choose a column with fewer values": "слайд {0} оформлення: таблиця з {1} рядків не вміщується під міткою; підніміть поле або виберіть стовпець із меншою кількістю значень",
     "in plain words: a difference this large would rarely happen by chance, so the two columns are probably linked": "простими словами: така велика різниця рідко виходить випадково, тож дві колонки, найімовірніше, пов’язані",
     "in plain words: a difference like this often happens by chance, so these rows do not show that the two columns are linked": "простими словами: така різниця часто виходить випадково, тож ці рядки не показують зв’язку між двома колонками",
+    "this schema has more columns than an Excel sheet holds": "у цій схемі більше стовпців, ніж вміщує аркуш Excel",
+    "a name or a value in this schema has a character that an Excel file cannot hold": "у назві або значенні цієї схеми є символ, якого не вміщує файл Excel",
 }
 
 UK = {**UI, **SERVER}
