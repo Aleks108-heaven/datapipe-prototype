@@ -20,6 +20,7 @@ from .pipeline import sha256_of
 MAX_SOURCE_BYTES = 200 * 1024 ** 2
 MAX_TEXT = 32_767                      # the longest text SPSS holds, in bytes
 MAX_OUTPUT_BYTES = 300 * 1024 ** 2     # one long value widens its column in every row, so a small table can ask for a huge file
+_TOO_LARGE = "the SPSS file would be too large (more than 300 MB); use the CSV file"
 _SYSMIS = -1.7976931348623157e308
 _HIGHEST = 1.7976931348623157e308
 _LOWEST = struct.unpack("<d", struct.pack("<Q", 0xFFEFFFFFFFFFFFFE))[0]
@@ -74,6 +75,15 @@ def _days(text):
     except ValueError:
         return None
     return float((day - _EPOCH).days * 86400) if len(text) == 10 and day > _EPOCH else None
+
+
+class _Capped(io.BytesIO):
+    """The limit on what is really written; the estimate in build() only refuses sooner."""
+
+    def write(self, data):
+        if self.tell() + len(data) > MAX_OUTPUT_BYTES:
+            raise DataPipeError(_TOO_LARGE)
+        return super().write(data)
 
 
 class _Column:
@@ -142,8 +152,8 @@ def build(run):
         labelled = sum(len((entry.get("values") or {})) * (columns[header.index(name)].width + 300)
                        for name, entry in (survey.get("labels") or {}).items() if name in header)
         if held + cases * padding + labelled > MAX_OUTPUT_BYTES:
-            raise DataPipeError("the SPSS file would be too large (more than 300 MB); use the CSV file")
-        out = io.BytesIO()
+            raise DataPipeError(_TOO_LARGE)
+        out = _Capped()
         _write(out, header, columns, _rows(copy), cases, survey.get("labels") or {}, survey.get("weight_column"))
         return out.getvalue()
 
@@ -204,7 +214,7 @@ def _write(out, header, columns, rows, cases, labels, weight):
                 i32(2, -1, 0, 0, 0, 0)
                 out.write(b" " * 8)
 
-    long_labels = io.BytesIO()
+    long_labels = _Capped()
     for name, spss_name, column, at in zip(header, names, columns, positions):
         found = []
         for code, words in ((labels.get(name) or {}).get("values") or {}).items():
