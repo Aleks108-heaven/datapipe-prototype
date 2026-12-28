@@ -26,12 +26,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      # Every system on the oldest supported Python (3.11), the one the standalone program is built with (3.13) and the one a laptop installs
-      # today (3.14). (3.10 ended on 2026-10-01.) The repository is public, so GitHub-hosted runners cost nothing; on a private repository
+      # Every system on the main Python (3.15: what a laptop installs today and what the standalone program is built with), the one before it
+      # (3.14) and the oldest supported one (3.11). (3.10 ended on 2026-10-01.) The repository is public, so GitHub-hosted runners cost nothing; on a private repository
       # a macOS minute counts 10 times and a Windows minute 2 times, and this would need trimming again.
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ["3.11", "3.13", "3.14"]
+        python: ["3.11", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -59,7 +59,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
-          python-version: "3.13"
+          python-version: "3.15"
       - name: Install pip-audit (locked, with hashes)
         run: python -m pip install --require-hashes -r requirements/audit.txt
       - name: Look the pinned packages up in the vulnerability databases

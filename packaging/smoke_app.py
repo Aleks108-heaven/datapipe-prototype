@@ -113,6 +113,12 @@ def main(argv):
               f"the result is good: {result['status']}, {result['counts']['valid']} valid rows, clean.csv written")
         s, h, body = call("GET", f"/api/run/download/{outcome['run_id']}/clean.csv", cookie=cookie)
         check(s == 200 and len(body) > 1000, "clean.csv can be downloaded")
+        s, _, book = call("GET", f"/api/run/excel/{outcome['run_id']}.xlsx", cookie=cookie)
+        check(s == 200 and book[:4] == b"PK\x03\x04", "the result can be downloaded as an Excel workbook")
+        (work / "files" / "result.xlsx").write_bytes(book)                      # and the program reads a workbook too (a draft schema reads all of it)
+        _, options = get_json("/api/run/options")
+        s, draft = post_json("/api/run/draft-schema", {"file": next(f["id"] for f in options["files"] if f["name"] == "result.xlsx")})
+        check(s == 200 and len(draft.get("findings", [])) > 3, f"an Excel workbook is read ({len(draft.get('findings', []))} columns)")
         check(post_json("/api/page/alive", {"id": "smoke-page-1"})[0] == 200, "the page reports that it is open")
 
         status, answer = post_json("/api/quit", {})
