@@ -242,3 +242,49 @@ def test_a_formula_that_gives_an_empty_text_is_a_saved_result(tmp_path):
         assert read_source(rewrite(path, tmp_path / "empty.xlsx", formula(value)), max_bytes=BIG).rows == [{"a": 1, "b": None}]
     with pytest.raises(IngestError, match=r"never saved \(the first is B2\)"):
         read_source(rewrite(path, tmp_path / "none.xlsx", formula(b"")), max_bytes=BIG)
+
+
+SHEET = "xl/worksheets/sheet1.xml"
+
+
+@pytest.mark.parametrize("change", [
+    lambda s: s.replace(b"</sheetData>", b'<row r="3"><row r="4"><c r="A4"><v>1</v></c></row></row></sheetData>'),
+    lambda s: s.replace(b"</sheetData>", b'<c r="A9"><v>1</v></c></sheetData>'),
+    lambda s: s.replace(b"</sheetData>", b"loose text</sheetData>")])
+def test_a_sheet_no_spreadsheet_program_would_write_is_refused(change, tmp_path):
+    """Third security review: a nested row started the counting anew, and what lies outside rows was not added up."""
+    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
+    bad = rewrite(path, tmp_path / "bad.xlsx", lambda p: p.__setitem__(SHEET, change(p[SHEET])))
+    with pytest.raises(IngestError, match="not an Excel workbook"):
+        read_source(bad, max_bytes=BIG)
+
+
+def test_what_lies_between_the_rows_is_added_up(tmp_path, monkeypatch):
+    from datapipe import xlsx
+    monkeypatch.setattr(xlsx, "MAX_OTHER_BYTES", 100_000)
+    path = book(tmp_path / "ok.xlsx", ("S", [["a"]] + [[1]] * 40))
+    padded = rewrite(path, tmp_path / "pad.xlsx", lambda p: p.__setitem__(SHEET, p[SHEET].replace(b"</row>", b"</row><!--" + b"x" * 5000 + b"-->")))
+    with pytest.raises(IngestError, match="more rows or cells than a table can have"):
+        read_source(padded, max_bytes=BIG)
+
+
+@pytest.mark.parametrize("old,new", [(b'PartName="/xl/styles.xml"', b'PartName="//xl/styles.xml"'), (b'PartName="/xl/styles.xml"', b'PartName="/xl/./styles.xml"'),
+                                     (b"</Types>", b'<Override PartName="/xl/styles.xml" ContentType="text/plain"/></Types>')])
+def test_odd_or_repeated_part_names_are_refused(old, new, tmp_path):
+    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
+
+    def change(parts):
+        parts["[Content_Types].xml"] = parts["[Content_Types].xml"].replace(old, new)
+
+    with pytest.raises(IngestError, match="not an Excel workbook"):
+        read_source(rewrite(path, tmp_path / "odd.xlsx", change), max_bytes=BIG)
+
+
+def test_the_reader_is_never_given_a_sheet_that_was_not_checked(tmp_path, monkeypatch):
+    from datapipe import xlsx
+    from datapipe.xlsx import read_header
+    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
+    monkeypatch.setattr(xlsx, "_sheet_parts", lambda z: (set(), {SHEET}))          # as if the two disagreed about where the sheet is
+    for read in (lambda: read_source(path, max_bytes=BIG), lambda: read_header(path)):
+        with pytest.raises(IngestError, match="not an Excel workbook"):
+            read()

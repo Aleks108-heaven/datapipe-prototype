@@ -28,6 +28,7 @@ MAX_READ_SECONDS = 600
 MAX_ROW_ELEMENTS = 200_000                    # the reader builds one whole row in memory before handing it over
 MAX_ROW_BYTES = 64 * 1024 ** 2                # ... and this is also the most allowed between two rows
 MAX_OTHER_ELEMENTS = 2_000_000                # everything on a sheet that is not in a row: column widths, merged cells, links
+MAX_OTHER_BYTES = 256 * 1024 ** 2             # ... and all the bytes of it, over the whole sheet
 _WORKSHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
 TOO_LARGE = "this workbook is too large to read once unpacked; save the sheet as CSV UTF-8 instead (a CSV file can be any size)"
 TOO_SPREAD = ("this sheet claims more rows or cells than a table can have (a few cells very far from the rest do this); delete the empty rows "
@@ -86,20 +87,24 @@ def _sheet_parts(z):
         types = {}
         for el in ElementTree.fromstring(_read_small(z, "[Content_Types].xml")).iter():
             if el.tag.endswith("}Override"):
-                types.setdefault(el.get("PartName", "").lstrip("/"), set()).add(el.get("ContentType", ""))
+                part = el.get("PartName", "")
+                if not part.startswith("/") or part.startswith("//") or posixpath.normpath(part) != part or part[1:] in types:
+                    raise IngestError(NOT_A_WORKBOOK)          # an odd or repeated name can be read one way here and another by the reader
+                types[part[1:]] = {el.get("ContentType", "")}
         pointed = {}
         for el in ElementTree.fromstring(_read_small(z, "xl/_rels/workbook.xml.rels")).iter():
             if el.tag.endswith("}Relationship") and el.get("TargetMode") != "External":
                 target = el.get("Target", "")
-                target = target.lstrip("/") if target.startswith("/") else posixpath.normpath(posixpath.join("xl", target))
+                target = target[1:] if target.startswith("/") else posixpath.normpath(posixpath.join("xl", target))
                 pointed.setdefault(target, set()).add(el.get("Type", "").rsplit("/", 1)[-1])
     except (KeyError, ElementTree.ParseError, zipfile.BadZipFile, OSError):
         raise IngestError(NOT_A_WORKBOOK)
     # the reader finds the workbook by its type: if that is somewhere else, the list of relationships read above is not the one it uses
-    usual = all(name == "xl/workbook.xml" for name, kinds in types.items() if any(k.endswith(".main+xml") for k in kinds))
+    if any(name != "xl/workbook.xml" for name, kinds in types.items() if any(k.endswith(".main+xml") for k in kinds)):
+        raise IngestError(NOT_A_WORKBOOK)
     streamed = {name for name, kinds in pointed.items() if "worksheet" in kinds and name in z.NameToInfo}
     exempt = {name for name in streamed
-              if usual and _SHEET_NAME.fullmatch(name) and types.get(name) == {_WORKSHEET_TYPE} and pointed[name] == {"worksheet"}}
+              if _SHEET_NAME.fullmatch(name) and types.get(name) == {_WORKSHEET_TYPE} and pointed[name] == {"worksheet"}}
     return streamed, exempt
 
 
@@ -107,13 +112,18 @@ def _scan_sheet(z, name, deadline):
     """Read a sheet once without keeping it, before the reader builds it row by row. Returns (how many formulas have no saved result, the
     first such cell). A formula whose result is an empty text was calculated: Excel saves it as a text cell with an empty value."""
     parser = expat.ParserCreate(namespace_separator=" ")
-    in_row, cells, elements, other, mark, fed = False, 0, 0, 0, 0, 0
+    in_row, in_data, cells, elements, other, outside, mark, fed = False, False, 0, 0, 0, 0, 0, 0
     cell, in_value, uncalculated, first = None, False, 0, None          # cell: [its name, its type, has a formula, has a value, the value is not empty]
 
     def start(tag, attributes):
-        nonlocal in_row, cells, elements, other, mark, cell, in_value
-        if tag == _MAIN + "row" and not in_row:
-            in_row, cells, elements, mark = True, 0, 0, fed
+        nonlocal in_row, in_data, cells, elements, other, outside, mark, cell, in_value
+        if tag == _MAIN + "row":
+            if in_row:
+                raise IngestError(NOT_A_WORKBOOK)          # a row inside a row would start the counting anew
+            outside += parser.CurrentByteIndex - mark
+            if outside > MAX_OTHER_BYTES:
+                raise IngestError(TOO_SPREAD)
+            in_row, cells, elements, mark = True, 0, 0, parser.CurrentByteIndex
         elif in_row:
             elements += 1
             cells += tag == _MAIN + "c"
@@ -126,14 +136,19 @@ def _scan_sheet(z, name, deadline):
             if cells > MAX_SHEET_COLUMNS or elements > MAX_ROW_ELEMENTS:
                 raise IngestError(TOO_SPREAD)
         else:
+            if tag == _MAIN + "c":
+                raise IngestError(NOT_A_WORKBOOK)          # a cell outside a row
+            in_data = in_data or tag == _MAIN + "sheetData"
             other += 1
             if other > MAX_OTHER_ELEMENTS:
                 raise IngestError(TOO_SPREAD)
 
     def end(tag):
-        nonlocal in_row, mark, cell, in_value, uncalculated, first
+        nonlocal in_row, in_data, mark, cell, in_value, uncalculated, first
         if tag == _MAIN + "row" and in_row:
-            in_row, mark = False, fed
+            in_row, mark = False, parser.CurrentByteIndex
+        elif tag == _MAIN + "sheetData":
+            in_data = False
         elif tag == _MAIN + "v":
             in_value = False
         elif tag == _MAIN + "c" and cell is not None:
@@ -143,6 +158,8 @@ def _scan_sheet(z, name, deadline):
             cell = None
 
     def data(text):
+        if in_data and not in_row and text.strip():
+            raise IngestError(NOT_A_WORKBOOK)
         if in_value and cell is not None and text:
             cell[4] = True
 
@@ -156,7 +173,7 @@ def _scan_sheet(z, name, deadline):
             while block := fh.read(1 << 16):
                 fed += len(block)
                 parser.Parse(block, False)
-                if fed - mark > MAX_ROW_BYTES:
+                if fed - mark > MAX_ROW_BYTES or outside + (0 if in_row else fed - mark) > MAX_OTHER_BYTES:
                     raise IngestError(TOO_SPREAD)
                 if clock.monotonic() > deadline:
                     raise IngestError(TOO_SPREAD)
@@ -216,6 +233,12 @@ def _load(data, **options):
         raise IngestError(f"this Excel workbook could not be read ({type(exc).__name__}); open it in Excel, save it again, and retry")
 
 
+def _require_scanned(wb, scans):
+    """Every sheet the reader found must be one that was checked. If the two ever disagree about which part a sheet is, refuse."""
+    if any(ws._worksheet_path not in scans for ws in wb.worksheets):
+        raise IngestError(NOT_A_WORKBOOK)
+
+
 def _rows(ws, deadline):
     """The rows of a sheet, within limits. A file of a few hundred bytes can name row 2,000,000,000, and the reader then makes up every empty
     row before it, so each row counts, empty or not."""
@@ -256,9 +279,10 @@ def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
         scans = {name: _scan_sheet(z, name, deadline) for name in sheets}             # every sheet is checked, read or not
     wb = _load(data, data_only=True)
     try:
+        _require_scanned(wb, scans)
         warnings = []
         ws = _choose_sheet(wb, sheet, warnings, deadline)
-        uncalculated, first = scans.get(ws._worksheet_path, (0, None))
+        uncalculated, first = scans[ws._worksheet_path]
         if uncalculated:
             raise IngestError(f"{uncalculated} cell(s) hold a formula whose result was never saved (the first is {first}); "
                               "open the workbook in Excel, save it, and try again")
@@ -318,10 +342,10 @@ def read_header(path):
     deadline = clock.monotonic() + MAX_READ_SECONDS
     z, sheets = _open_zip(data)
     with z:
-        for name in sheets:
-            _scan_sheet(z, name, deadline)
+        scans = {name: _scan_sheet(z, name, deadline) for name in sheets}
     wb = _load(data, data_only=True)
     try:
+        _require_scanned(wb, scans)
         for cells in _rows(_choose_sheet(wb, None, [], deadline), deadline):
             names = ["" if c.value is None else str(_value(c.value)).strip() for c in cells]
             if any(names):
