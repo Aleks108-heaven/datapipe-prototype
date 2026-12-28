@@ -24,6 +24,7 @@ import duckdb
 
 from .analyze import _run_query, _sql_literal, lock_engine, open_engine
 from .errors import AnalysisError
+from .pipeline import sha256_of
 
 KINDS = ("frequencies", "describe", "crosstab", "groups", "months", "correlation")
 MAX_GROUPS = 200              # rows of one table
@@ -119,7 +120,10 @@ class _Data:
         if digest.hexdigest() != recorded:
             raise AnalysisError("clean.csv was changed after the run, so no table is made from it; run the file again")
         self.kinds = column_kinds(doc)
-        self.labels = doc.get("labels") or {}
+        results = doc.get("results") or {}
+        if sha256_of(results) != doc.get("results_sha256"):
+            raise AnalysisError("the results of this run were changed after it, so no table is made from them; run the file again")
+        self.labels = (results.get("survey") or {}).get("labels") or {}
         self._scales, self.w = {}, None
         with open(copy, encoding="utf-8", newline="") as fh:
             self.header = next(csv.reader(fh), [])

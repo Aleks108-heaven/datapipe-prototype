@@ -569,7 +569,8 @@ UI = {
     "Design": "Оформлення",
     "Download the presentation (.pptx)": "Завантажити презентацію (.pptx)",
     "PowerPoint presentation": "Презентація PowerPoint",
-    "Make a table above and add it. The presentation gets real tables and charts you can edit. For your own design, put a .pptx file into the data folder.": "Створіть таблицю вище й додайте її. У презентації будуть справжні таблиці й діаграми, які можна редагувати. Щоб узяти власне оформлення, покладіть файл .pptx у папку з даними.",
+    "Make a table above and add it. The presentation gets real tables and charts you can edit. For your own design, put a .pptx file into the data folder; tags in it such as {0} are filled in.": "Створіть таблицю вище й додайте її. У презентації будуть справжні таблиці й діаграми, які можна редагувати. Щоб узяти власне оформлення, покладіть файл .pptx у папку з даними; мітки в ньому, як-от {0}, буде заповнено.",
+    "Cleaned data for SPSS (.sav)": "Очищені дані для SPSS (.sav)",
     "Remove from the presentation: {0}": "Прибрати з презентації: {0}",
     "Remove": "Прибрати",
     "Making the presentation…": "Створюю презентацію…",
@@ -868,6 +869,18 @@ SERVER = {
     "this SPSS file says it holds {0} rows but only {1} can be read; it is cut off or damaged": "у файлі SPSS заявлено рядків: {0}, а прочитати вдається лише {1}; файл обрізаний або пошкоджений",
     "this file ends in .sav but cannot be read as an SPSS data file (it may be damaged, or another kind of file that was renamed)": "файл має закінчення .sav, але не читається як файл даних SPSS (можливо, він пошкоджений або це інший файл, який перейменували)",
     "{0} value(s) that the SPSS file declares as missing were read as empty: {1}": "значень, які файл SPSS оголошує пропущеними, прочитано як порожні: {0} ({1})",
+    "the results of this run were changed after it, so no table is made from them; run the file again": "результати цього запуску змінено після нього, тому таблиці з них не будуються; запустіть файл ще раз",
+    "the results of this run were changed after it, so no SPSS file is made from them; run the file again": "результати цього запуску змінено після нього, тому файл SPSS з них не створюється; запустіть файл ще раз",
+    "the cleaned data is too large to make an SPSS file from; use the CSV file": "очищені дані завеликі для створення файлу SPSS; скористайтеся файлом CSV",
+    "clean.csv was changed after the run, so no SPSS file is made from it; run the file again": "clean.csv змінено після запуску, тому файл SPSS з нього не створюється; запустіть файл ще раз",
+    "a value is longer than an SPSS file can hold; use the CSV file": "є значення, довше, ніж уміщує файл SPSS; скористайтеся файлом CSV",
+    "the SPSS file could not be made from this run": "із цього запуску не вдалося створити файл SPSS",
+    "slide {0} of the design: a table or chart tag cannot be inside a group; ungroup it": "слайд {0} оформлення: мітка таблиці чи діаграми не може бути в групі; розгрупуйте її",
+    "slide {0} of the design: the box with the tag has no size; draw it as a text box": "слайд {0} оформлення: у поля з міткою немає розміру; намалюйте його як текстове поле",
+    "slide {0} of the design: there is nothing to draw a chart of for its tag": "слайд {0} оформлення: для мітки немає з чого будувати діаграму",
+    "slide {0} of the design has a tag that is not known or not alone in its box: {1}": "слайд {0} оформлення має невідому мітку або мітку, що стоїть у полі не сама: {1}",
+    "slide {0} of the design: the table has {1} columns, too many for one box (at most {2})": "слайд {0} оформлення: у таблиці стовпців: {1}, забагато для одного поля (щонайбільше {2})",
+    "slide {0} of the design: a table of {1} rows does not fit below its tag; move the box up or choose a column with fewer values": "слайд {0} оформлення: таблиця з {1} рядків не вміщується під міткою; підніміть поле або виберіть стовпець із меншою кількістю значень",
 }
 
 UK = {**UI, **SERVER}
