@@ -32,8 +32,8 @@ class PageWatch:
 
     def _forget_stale(self):
         now = self._clock()
-        for page_id in [p for p, seen in self._pages.items() if now - seen > self._stale]:
-            del self._pages[page_id]
+        for page_id in [p for p, seen in list(self._pages.items()) if now - seen > self._stale]:
+            self._pages.pop(page_id, None)                 # list() and pop(): the pages report from other threads
             if not self._pages:
                 self._left_at = now
 

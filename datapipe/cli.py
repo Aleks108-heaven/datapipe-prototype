@@ -225,6 +225,9 @@ def main(argv=None):
     except DataPipeError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    except OSError as exc:                                  # a file that is not there, a folder that may not be written to, a full disk
+        print(f"error: {exc.strerror or type(exc).__name__}" + (f": {exc.filename}" if exc.filename else ""), file=sys.stderr)
+        return 1
 
 
 def _cmd_deck(args):
@@ -311,9 +314,24 @@ def _cmd_map(args):
 
 
 def _cmd_approve(args):
-    proposal = json.loads(Path(args.proposal).read_text(encoding="utf-8"))
-    schema = approve_mapping(proposal, reviewer=args.reviewer, accept_review=args.accept_review, workdir=args.workdir)
-    Path(args.out).write_text(json.dumps(schema.to_dict(), indent=2) + "\n", encoding="utf-8")
+    try:
+        proposal = json.loads(Path(args.proposal).read_text(encoding="utf-8"))
+    except ValueError:
+        proposal = None
+    if not isinstance(proposal, dict):
+        raise DataPipeError("that file is not a mapping proposal (datapipe map writes one)")
+    out = Path(args.out)
+    if out.is_dir():
+        raise DataPipeError(f"{out} is a folder; give the name of the file to write")
+    # a proposal is decided once, so the place for the schema is tried before the decision goes into the audit log
+    tmp = out.with_name(f"{out.name}.{os.getpid()}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            schema = approve_mapping(proposal, reviewer=args.reviewer, accept_review=args.accept_review, workdir=args.workdir)
+            fh.write(json.dumps(schema.to_dict(), indent=2) + "\n")
+        os.replace(tmp, out)
+    finally:
+        tmp.unlink(missing_ok=True)
     print(f"approved by {args.reviewer}; mapped schema written to {args.out} (fingerprint {schema.fingerprint()[:12]})")
     return 0
 

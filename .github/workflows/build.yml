@@ -7,7 +7,8 @@ name: build standalone program
 #            datapipe-macos-x86_64.dmg   the app for Intel Macs
 #   Linux    datapipe-linux-x86_64.tar.gz
 # Run it by hand (Actions tab > "build standalone program" > Run workflow) to get the files as downloadable artifacts.
-# Pushing a tag such as v0.2.0 also publishes them as a GitHub Release, with a SHA256SUMS.txt to check a download against.
+# Pushing a tag such as v0.3.0 also puts them into a DRAFT GitHub Release, with a SHA256SUMS.txt to check a download against. A draft is seen only by
+# the people who can change this repository: somebody tries the files, then presses Publish.
 #
 # Nothing is code-signed: that needs a certificate (Windows) or an Apple Developer ID (macOS) that somebody pays for. Windows then shows "Unknown
 # publisher" and macOS asks once before the first start; docs/INSTALL.md says what to expect.
@@ -228,7 +229,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: publish release
+    name: draft release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
@@ -242,11 +243,15 @@ jobs:
         with:
           path: assets
           merge-multiple: true
+      - name: The tag must name the version that was built
+        env:
+          TAG: ${{ github.ref_name }}
+        run: grep -qxF "__version__ = \"${TAG#v}\"" datapipe/__init__.py
       - name: Record the checksum of every file, so a download can be verified
         run: cd assets && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - name: Create the release
+      - name: Create the draft release
         env:                                   # the tag name goes in through the environment, never pasted into the script text
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
-        run: gh release create "$TAG" assets/* --repo "$REPO" --title "$TAG" --notes-file .github/release-notes.md --generate-notes
+        run: gh release create "$TAG" assets/* --draft --repo "$REPO" --title "$TAG" --notes-file .github/release-notes.md --generate-notes

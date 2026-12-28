@@ -1,3 +1,17 @@
+## What is new in 0.3.0
+
+- **More kinds of files.** Excel (`.xlsx`, `.xlsm`, and the old `.xls`) and SPSS (`.sav`, `.zsav`) are read directly, besides CSV, TSV, JSON, JSON Lines and SQL dumps. Macros are never run.
+- **A simple page.** Three steps: choose the file, say what is in it, press *Check my file*. Everything else is one click away under *All options*.
+- **The rules of the columns are suggested for you.** datapipe reads a new kind of file, proposes what each column holds, and you correct and confirm it in a table.
+- **Tables after a check.** Counts and percentages, averages and medians, cross-tables with a chi-square test, comparison of groups, month by month, correlation, with weights if the data has them. A list of hints says what can be done with your file.
+- **Results to take away.** One Excel file with everything, an SPSS file, or a PowerPoint presentation with real tables and charts, in your own design if you have one. Neither SPSS nor PowerPoint is needed.
+- **Empty Excel forms** to hand out when other people fill in the data, with the hints and lists of your rules.
+- **Strict checking explained.** Every stop says why. Under the strict level a result has to be looked at and confirmed; the person who ran the file may do it, and the log says so.
+- **Safer with damaged or hostile files:** limits on size, memory and time for every format, and one unreadable value costs one row, not the whole file.
+- Guides in [English](https://github.com/Aleks108-heaven/datapipe-prototype/blob/main/docs/GUIDE_EN.md) and [Ukrainian](https://github.com/Aleks108-heaven/datapipe-prototype/blob/main/docs/GUIDE_UK.md). The page itself speaks both.
+
+Upgrading: install over the old version. Your files, results, rules and settings stay as they are.
+
 ## Which file do I download?
 
 | You have | Download | Then |

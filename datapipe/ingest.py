@@ -12,7 +12,7 @@ import re
 import sqlite3
 import time
 from dataclasses import dataclass, field
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from .errors import IngestError
@@ -299,6 +299,25 @@ def parse_csv(text, delimiter=None, max_memory_bytes=None) -> RawTable:
 
 
 # ---------------------------------------------------------------- JSON / JSONL
+MAX_JSON_NUMBER = 1000          # digits, or the size of the exponent: a real number needs a few dozen, and "1e900000000" would fill the memory
+
+
+def _json_integer(digits):
+    if len(digits) > MAX_JSON_NUMBER:
+        raise IngestError(f"invalid JSON: a number with more than {MAX_JSON_NUMBER:,} digits")
+    return int(digits)
+
+
+def _json_decimal(digits):
+    try:
+        value = Decimal(digits) if len(digits) <= MAX_JSON_NUMBER else None
+    except InvalidOperation:                             # an exponent beyond what even Decimal can hold
+        value = None
+    if value is None or abs(value.adjusted()) > MAX_JSON_NUMBER:
+        raise IngestError("invalid JSON: a number too long, too large or too small to be read exactly")
+    return value
+
+
 def _strict_loads(text):
     def pairs(items):
         keys = [k for k, _ in items]
@@ -310,7 +329,8 @@ def _strict_loads(text):
         raise IngestError(f"non-standard JSON constant {name} is not allowed")
 
     try:
-        return json.loads(text, object_pairs_hook=pairs, parse_float=Decimal, parse_constant=bad_constant)
+        return json.loads(text, object_pairs_hook=pairs, parse_float=_json_decimal, parse_int=_json_integer,
+                          parse_constant=bad_constant)
     except json.JSONDecodeError as exc:
         raise IngestError(f"invalid JSON: {exc.msg} at line {exc.lineno} column {exc.colno}")
     except RecursionError:
@@ -323,6 +343,18 @@ class _KeyCollision(Exception):
 
 class _TooDeep(Exception):
     pass
+
+
+def _half_character(flat):
+    """Does a name or a text hold half of a surrogate pair ("\\ud800" on its own)? JSON can spell one, but it is no character: it cannot be
+    written to any file."""
+    for text in itertools.chain(flat, flat.values()):
+        if isinstance(text, str) and not text.isascii():
+            try:
+                text.encode("utf-8")
+            except UnicodeEncodeError:
+                return True
+    return False
 
 
 # Real records are a handful of levels deep. The limit is ours, not Python's: how deep the json module itself will go before it raises
@@ -386,6 +418,9 @@ def _records_to_table(numbered_records, fmt, warnings, issues=None):
         except _TooDeep:
             issues.append((i, f"this record is nested more than {MAX_JSON_DEPTH} levels deep; the record was not loaded"))
             continue
+        if _half_character(flat):
+            issues.append((i, "a text in this record holds half of a character (a broken \\u escape); the record was not loaded"))
+            continue
         for k in flat:
             if k not in seen:
                 seen.add(k)
@@ -418,7 +453,8 @@ def parse_json(text, records_path=None) -> RawTable:
 
 def parse_jsonl(text) -> RawTable:
     records, issues, n = [], [], 0
-    for line in text.splitlines():
+    # Only a real line end separates records. str.splitlines() would also cut at characters that JSON allows inside a text (U+2028, U+0085).
+    for line in re.split(r"\r\n|\r|\n", text):
         if not line.strip():
             continue
         n += 1

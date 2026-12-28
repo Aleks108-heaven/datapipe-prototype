@@ -689,3 +689,14 @@ def test_the_header_stays_one_row_on_a_phone_so_it_cannot_push_the_first_decisio
     page.evaluate("([f, px]) => { if (f) document.body.style.fontFamily = f; if (px) document.body.style.fontSize = px + 'px'; }", [font, text_px])
     assert page.locator("header.top").bounding_box()["height"] < 64, page.locator("header.top").bounding_box()
     assert page.get_by_role("link", name="Settings").is_visible()                           # the gear is still there, just without its label
+
+
+def test_two_file_columns_proposed_for_one_target_show_the_one_that_counts(ui, page):
+    """A language model may name two columns for one target. The refused claim must not cover the verified mapping that would be approved."""
+    prop, _ = make_proposal(ui.wd, GOOD + [m("Buyer Email", "region", 0.2)])
+    assert [i["status"] for i in prop["items"] if i["target"] == "region"] == ["accepted", "rejected"]
+    page.goto(ui.url)
+    page.goto(f"{ui.base}#/p/{prop['proposal_sha256']}")
+    card = page.locator('[data-target="region"]')
+    expect(card).to_have_attribute("data-status", "accepted")
+    expect(card.locator('[data-role="source"]')).to_have_text("Area")
