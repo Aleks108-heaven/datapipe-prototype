@@ -28,7 +28,7 @@ This guide describes version 0.3.0. For installing, see [INSTALL.md](INSTALL.md)
 
 ### A check in three steps
 
-1. **Choose your file.** Excel (.xlsx, .xlsm), SPSS (.sav, .zsav), CSV, TSV, JSON and SQL dumps work. Save old .xls and .xlsb files as .xlsx first.
+1. **Choose your file.** Excel (.xlsx, .xlsm, .xls), SPSS (.sav, .zsav), CSV, TSV, JSON and SQL dumps work. Save .xlsb files as .xlsx first.
 2. **Say what is in it.** If it holds names, e-mail addresses or phone numbers, choose the second option and they are hidden in the results.
 3. **Type your name.** It goes into the log.
 
@@ -119,7 +119,7 @@ CSV and TSV files above 100 MB are read in chunks: memory stays flat, disk space
 
 - Multiple-response questions, recoding and calculated columns.
 - Significance tests between column percentages, regression.
-- Reading PDF, Parquet, .xls or .xlsb.
+- Reading PDF, Parquet or .xlsb.
 - Verifying who signs a run off: the person types the name.
 
 Nothing is code-signed, so Windows and Mac warn about an unknown publisher. See [INSTALL.md](INSTALL.md). Technical details and known limitations: [README.md](../README.md).

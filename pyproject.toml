@@ -15,6 +15,7 @@ dependencies = [
     "duckdb>=2.0.1,<3",
     "openpyxl>=3.1.5,<4",         # reads .xlsx (pure Python)
     "python-pptx>=1.0.2,<2",      # writes the PowerPoint presentation; PowerPoint itself is not needed
+    "xlrd>=2.0.2,<3",             # reads the old .xls (pure Python, so Windows that allows only signed code still runs it)
 ]
 
 [project.optional-dependencies]

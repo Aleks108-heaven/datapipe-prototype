@@ -23,7 +23,7 @@ from pathlib import Path
 from ..analyze import AnalysisError, _check_single_select, _run_query, build_engine, load_analysis
 from ..errors import AuditError, DataPipeError
 from ..identity import clean_name
-from ..ingest import SAV_SUFFIXES, XLSX_SUFFIXES, read_source
+from ..ingest import SAV_SUFFIXES, XLS_SUFFIXES, XLSX_SUFFIXES, read_source
 from ..audit import AuditLog, default_actor
 from ..llm.heuristic import HeuristicProvider
 from ..mapping import propose_mapping
@@ -39,7 +39,7 @@ from .settings import SettingsStore
 MAX_METRIC_CHECKS = 12              # metrics files tested against the chosen schema before a run
 MAX_PICKED = 20                    # files the person chose from anywhere that the app remembers, newest first
 RECENT_FILE = "recent-files.json"  # in the work folder: just the paths, so the list is still there after a restart
-DATA_SUFFIXES = {".csv", ".tsv", ".jsonl", ".json", ".sql", *XLSX_SUFFIXES, *SAV_SUFFIXES}
+DATA_SUFFIXES = {".csv", ".tsv", ".jsonl", ".json", ".sql", *XLSX_SUFFIXES, *XLS_SUFFIXES, *SAV_SUFFIXES}
 DOWNLOADS = {"clean.csv": "text/csv; charset=utf-8", "quarantine.csv": "text/csv; charset=utf-8",
              "report.md": "text/markdown; charset=utf-8", "result.json": "application/json; charset=utf-8",
              "issues.json": "application/json; charset=utf-8"}
@@ -602,6 +602,12 @@ class RunService:
             from ..sav import read_header as sav_header
             try:
                 return sav_header(path, max_bytes=get_policy("low").max_file_bytes)
+            except (OSError, DataPipeError):
+                return None
+        if path.suffix.lower() in XLS_SUFFIXES:
+            from ..xls import read_header as xls_header
+            try:
+                return xls_header(path, max_bytes=get_policy("low").max_file_bytes)
             except (OSError, DataPipeError):
                 return None
         if path.suffix.lower() in XLSX_SUFFIXES:

@@ -19,6 +19,7 @@ from .errors import IngestError
 
 SAV_SUFFIXES = (".sav", ".zsav")                # SPSS data files
 XLSX_SUFFIXES = (".xlsx", ".xlsm")           # .xlsm: the same format with macros in it; they are never run or even looked at
+XLS_SUFFIXES = (".xls",)                      # the old Excel format
 SQL_TIMEOUT_SECONDS = 10
 SQL_MAX_DB_BYTES = 512 * 1024 * 1024          # what a dump may store in the sandbox database
 SQL_MAX_VALUE_BYTES = 32 * 1024 * 1024        # largest single value/expression result
@@ -94,6 +95,12 @@ def read_source(path, *, max_bytes, fmt=None, encoding=None, delimiter=None,
         tbl.source_sha256 = hashlib.sha256(data).hexdigest()
         tbl.source_bytes = size
         return tbl
+    if fmt == "xls" or (fmt is None and path.suffix.lower() in XLS_SUFFIXES):
+        from .xls import parse_xls
+        tbl = parse_xls(data, sheet=table, max_memory_bytes=max_memory_bytes)
+        _check_memory(len(tbl.rows) + len(tbl.structural_issues), len(tbl.columns), max_memory_bytes)
+        tbl.source_sha256, tbl.source_bytes = hashlib.sha256(data).hexdigest(), len(data)
+        return tbl
     if fmt == "sav" or (fmt is None and path.suffix.lower() in SAV_SUFFIXES):
         from .sav import parse_sav
         tbl = parse_sav(data, max_memory_bytes=max_memory_bytes)
@@ -152,7 +159,7 @@ _SIGNATURES = (
                     "give an Excel file its .xlsx ending back, and unpack a ZIP archive first"),
     (b"PK\x05\x06", _COMPRESSED), (b"\xfd7zXZ\x00", _COMPRESSED), (b"\x28\xb5\x2f\xfd", _COMPRESSED), (b"7z\xbc\xaf\x27\x1c", _COMPRESSED),
     (b"Rar!\x1a\x07", _COMPRESSED),
-    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "this is an old Excel or Word file (.xls, .doc), not a text file; in Excel use Save As, CSV UTF-8"),
+    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "this is an old Excel or Word file (.xls, .doc), not a text file; give an Excel file its .xls ending back"),
     (b"$FL2", "this is an SPSS data file, not a text file; give it its .sav ending back"),
     (b"$FL3", "this is a compressed SPSS data file, not a text file; give it its .zsav ending back"),
     (b"SQLite format 3\x00", "this is a SQLite database file, not an SQL text dump; make a dump with: sqlite3 your.db .dump > dump.sql, and choose that"),

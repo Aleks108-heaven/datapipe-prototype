@@ -18,7 +18,7 @@ from .policy import POLICIES, get_policy
 from .schema import draft_schema, load_schema
 
 
-FORMATS = ["csv", "json", "jsonl", "sql", "xlsx", "sav"]
+FORMATS = ["csv", "json", "jsonl", "sql", "xlsx", "xls", "sav"]
 EXIT_USAGE = 64      # wrong command line; 2 means "blocked by policy" and must stay unambiguous for scripts
 
 

@@ -17,7 +17,7 @@ set "ROOT=%USERPROFILE%\datapipe"
 set "ENV=%ROOT%\program"
 set "RUN=%ENV%\Scripts\python.exe"
 set "PYTHONUTF8=1"
-set "TRY=import sys, datapipe, duckdb, openpyxl, pptx"
+set "TRY=import sys, datapipe, duckdb, openpyxl, pptx, xlrd"
 if not exist "%ROOT%\files" mkdir "%ROOT%\files"
 cd /d "%ROOT%"
 if errorlevel 1 goto :failed
