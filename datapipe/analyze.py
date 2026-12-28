@@ -169,9 +169,25 @@ def engine_columns(schema, policy):
     return [c for c in schema.columns if not (c.pii and policy.mask_pii)]
 
 
+def open_engine(database=":memory:", temp_dir=None):
+    """The one place DuckDB is started, so a small file (in memory) and a big one (on disk) run on an engine with the same settings.
+    The memory limit holds from the first row on: a crafted metric (cross joins, huge aggregates) fails instead of eating the machine.
+    DuckDB may never download an extension by itself: everything here works offline and with what was installed."""
+    con = duckdb.connect(str(database))
+    try:
+        con.execute(f"SET memory_limit='{MEMORY_LIMIT}'")
+        con.execute("SET autoinstall_known_extensions=false")
+        if temp_dir is not None:
+            con.execute(f"SET temp_directory={_sql_literal(Path(temp_dir).as_posix())}")
+    except BaseException:
+        con.close()
+        raise
+    return con
+
+
 def lock_engine(con):
+    """After the rows are in: no query can read or write a file, reach the network or change a setting."""
     con.execute("SET enable_external_access=false")
-    con.execute(f"SET memory_limit='{MEMORY_LIMIT}'")          # a crafted metric (cross joins, huge aggregates) fails instead of eating the machine
     con.execute("SET lock_configuration=true")
 
 
@@ -186,7 +202,7 @@ def build_engine(schema, valid_rows, policy, tmp_dir=None, bulk=True):
     Data minimisation: when the policy masks PII, PII columns are NOT loaded, so no query can read them.
     """
     cols = engine_columns(schema, policy)
-    con = duckdb.connect(":memory:")
+    con = open_engine()
     create_table(con, cols)
     if valid_rows:
         if not (bulk and _bulk_load(con, cols, valid_rows, tmp_dir)):

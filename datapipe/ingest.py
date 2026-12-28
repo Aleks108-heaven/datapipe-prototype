@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .errors import IngestError
 
+XLSX_SUFFIXES = (".xlsx", ".xlsm")           # .xlsm: the same format with macros in it; they are never run or even looked at
 SQL_TIMEOUT_SECONDS = 10
 SQL_MAX_DB_BYTES = 512 * 1024 * 1024          # what a dump may store in the sandbox database
 SQL_MAX_VALUE_BYTES = 32 * 1024 * 1024        # largest single value/expression result
@@ -81,6 +82,13 @@ def read_source(path, *, max_bytes, fmt=None, encoding=None, delimiter=None,
     if size == 0:
         raise IngestError("file is empty")
     data = path.read_bytes()
+    if fmt == "xlsx" or (fmt is None and path.suffix.lower() in XLSX_SUFFIXES):
+        from .xlsx import parse_xlsx                    # only an Excel file pays for loading the Excel reader
+        tbl = parse_xlsx(data, sheet=table, max_memory_bytes=max_memory_bytes)
+        _check_memory(len(tbl.rows) + len(tbl.structural_issues), len(tbl.columns), max_memory_bytes)
+        tbl.source_sha256 = hashlib.sha256(data).hexdigest()
+        tbl.source_bytes = size
+        return tbl
     has_nul = b"\x00" in data
     kind = binary_kind(data[:16], has_nul)
     if kind:
@@ -129,7 +137,7 @@ _SIGNATURES = (
     (b"\xff\xfe\x00\x00", _UTF16_32), (b"\x00\x00\xfe\xff", _UTF16_32), (b"\xff\xfe", _UTF16_32), (b"\xfe\xff", _UTF16_32),
     (b"\x1f\x8b", "this is a gzip-compressed file, not a text file; unpack it first (for example gunzip data.csv.gz), then choose the unpacked file"),
     (b"PK\x03\x04", "this is a ZIP-based file (an Excel .xlsx, a Word document or a ZIP archive), not a text file; "
-                    "in Excel use Save As, CSV UTF-8, and unpack a ZIP archive first"),
+                    "give an Excel file its .xlsx ending back, and unpack a ZIP archive first"),
     (b"PK\x05\x06", _COMPRESSED), (b"\xfd7zXZ\x00", _COMPRESSED), (b"\x28\xb5\x2f\xfd", _COMPRESSED), (b"7z\xbc\xaf\x27\x1c", _COMPRESSED),
     (b"Rar!\x1a\x07", _COMPRESSED),
     (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "this is an old Excel or Word file (.xls, .doc), not a text file; in Excel use Save As, CSV UTF-8"),

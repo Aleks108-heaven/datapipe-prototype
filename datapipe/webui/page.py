@@ -121,11 +121,11 @@ ul.reasons.rej{color:var(--bad)}
 .seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-md);overflow:hidden;margin-top:var(--s2)}
 .seg button{border:0;background:var(--surface);color:var(--text);padding:var(--s2) var(--s4);min-height:var(--tap);cursor:pointer}
 .seg button+button{border-left:1px solid var(--line-strong)}
-.seg button[aria-checked=true]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.seg button[aria-checked=true],.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink);font-weight:600}
 .seg button:disabled{cursor:not-allowed;opacity:.55}
 /* .seg clips its corners (overflow:hidden), so the focus ring is drawn inside the button; on the filled option it flips to the ink colour so it is not blue-on-blue */
 .seg button:focus-visible{outline:3px solid var(--accent);outline-offset:-5px}
-.seg button[aria-checked=true]:focus-visible{outline-color:var(--accent-ink)}
+.seg button[aria-checked=true]:focus-visible,.seg button[aria-pressed=true]:focus-visible{outline-color:var(--accent-ink)}
 .seg button[aria-checked=true]::before{content:"\2713\00a0"}
 .seg button[aria-checked=true]::before{content:"\2713\00a0" / ""}              /* a tick as well as the colour (WCAG 1.4.1); the screen reader already has aria-checked */
 .undecided{margin:var(--s2) 0 0;color:var(--warn);font-size:var(--fs-sm)}
@@ -187,10 +187,36 @@ a.dl.main{background:var(--accent);color:var(--accent-ink);border-color:transpar
 a.dl.small{min-height:var(--tap-sm);font-size:var(--fs-sm);margin-top:var(--s2)}
 .tablecard{overflow-x:auto}
 table.metric{border-collapse:collapse;width:auto;min-width:min(100%,30rem);font-size:var(--fs-sm)}      /* as wide as its columns need: on a wide page a value stays next to its label instead of far across the card; a table with many columns still scrolls inside its card */
-table.metric caption{text-align:left;font-weight:650;padding-bottom:var(--s2);text-transform:capitalize}
+table.metric caption{text-align:left;font-weight:650;padding-bottom:var(--s2)}
+table.metric caption::first-letter{text-transform:uppercase}
 table.metric th,table.metric td{text-align:left;padding:var(--s1) var(--s3);border-bottom:1px solid var(--line);white-space:nowrap}
 table.metric th{color:var(--muted);font-weight:600}
 .ok-note{color:var(--ok)}
+.viewswitch{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:center;margin:0 0 var(--s3)}
+.viewswitch .seg{margin-top:0}
+.viewswitch .seg button{min-height:var(--tap-sm);padding:var(--s1) var(--s4)}
+.simple .runfields{grid-template-columns:minmax(0,1fr);max-width:var(--measure);gap:var(--s4)}      /* one step under the other, read from top to bottom */
+.simple .runfield>label.f{font-size:1rem;font-weight:650;color:var(--text);margin-bottom:var(--s1)}
+.nextstep{border-left:3px solid var(--accent);padding:var(--s1) var(--s3);margin:var(--s3) 0}
+.nextstep p{margin:var(--s1) 0}
+table.schemacheck td{white-space:normal;vertical-align:middle}
+table.schemacheck th{white-space:normal;vertical-align:bottom}
+table.schemacheck select{min-width:11rem}
+table.schemacheck input[type=checkbox]{width:22px;height:22px;margin:0;vertical-align:middle;accent-color:var(--accent)}
+table.schemacheck td.tick{text-align:center}
+table.schemacheck tbody th{vertical-align:middle}
+@media (max-width:760px){                     /* a phone: one card per column of the file instead of a six-column table */
+  table.metric.schemacheck,table.schemacheck tbody,table.schemacheck tr,table.schemacheck th,table.schemacheck td{display:block;width:auto;min-width:0}
+  table.schemacheck thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  table.schemacheck tr{border-bottom:1px solid var(--line);padding:var(--s2) 0}
+  table.schemacheck th,table.schemacheck td{border:0;padding:var(--s1) 0;white-space:normal;text-align:left}
+  table.schemacheck td select{width:100%}
+  table.schemacheck td.tick{display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:var(--s2);text-align:left}
+  table.schemacheck td.tick::before{content:attr(data-label)}
+}
+.signform{border-top:1px solid var(--line);margin-top:var(--s3);padding-top:var(--s3)}
+#run-form #run-go,#run-form #run-draft,#run-form #run-browse,#run-form #run-sample{margin-top:var(--s2)}
+.help h4{margin:var(--s3) 0 var(--s1);font-size:var(--fs-sm)}
 .mono{font-family:var(--mono);overflow-wrap:anywhere}
 .folds{margin:var(--s3) 0}
 .warn-note{color:var(--warn)}
@@ -926,17 +952,42 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
   var RUN_STATUS = {
     COMPLETED: ['b-ok', t('Done'), t('Every row passed the checks.')],
     COMPLETED_WITH_WARNINGS: ['b-warn', t('Done, with warnings'), t('Finished. Some rows were set aside; the list and the reasons are in the files below.')],
-    PENDING_SIGNOFF: ['b-warn', t('Waiting for a second person'), t('Finished, but this policy needs a different person to sign it off (command: datapipe signoff).')],
+    PENDING_SIGNOFF: ['b-warn', t('Waiting for a second person'), t('Finished. Under this policy the result only counts once a second person has looked at it and signed it, further down on this page.')],
     BLOCKED: ['b-bad', t('Stopped by the policy'), t('The policy refused to produce results. The reasons are listed below.')],
     FAILED: ['b-bad', t('Could not finish'), t('The run stopped with an error. The reasons are listed below.')],
     NEEDS_SCHEMA_CONFIRMATION: ['b-warn', t('Schema needs confirming'), t('Review the schema, then run again.')]
   };
   var RUN_ID_RE = /^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}$/;
+  // What is chosen on the form outlives a reload of the page (this tab only). Without this a reload silently put the policy back to the default, and the
+  // next run went out under rules nobody had chosen.
+  var FORM_KEYS = ['file', 'schema', 'analysis', 'policy', 'actor'];
   var runForm = { file: '', schema: '', analysis: '', policy: '', actor: '' };
+  try {
+    var kept = JSON.parse(sessionStorage.getItem('dp-run-form') || '{}');
+    FORM_KEYS.forEach(function (k) { if (typeof kept[k] === 'string') runForm[k] = kept[k]; });
+  } catch (e) { /* storage is switched off or damaged: start with an empty form */ }
+  function keepForm() {
+    var out = {};
+    FORM_KEYS.forEach(function (k) { out[k] = runForm[k]; });
+    try { sessionStorage.setItem('dp-run-form', JSON.stringify(out)); } catch (e) { /* only costs the memory across a reload */ }
+  }
+  // Select an item the server named. The server reads the folders afresh for every answer, so it can name a file this page's list does not have yet (a draft
+  // made a moment ago); setting a value that is not in a list would silently empty the choice instead.
+  function choose(select, item) {
+    if (!Array.prototype.some.call(select.options, function (op) { return op.value === item.id; })) select.appendChild(h('option', { value: item.id, text: item.name + ' ' }));
+    select.value = item.id;
+  }
   var POLICY_TEXT = {
     low: t('Low: personal columns are kept as they are. Use for data that is not sensitive.'),
     business: t('Business: personal columns are masked in the outputs. A small share of bad rows is tolerated (5%).'),
     regulated: t('Regulated: stricter. Any bad row stops the run, and a second person must sign off.')
+  };
+
+  // the same three policies in the words of the simple view: by what is in the file, not by the name of a rule set
+  var POLICY_PLAIN = {
+    low: t('Nothing personal (keep everything as it is)'),
+    business: t('Names, e-mails or other personal data (hide them in the result)'),
+    regulated: t('Official or medical data (strict: a second person signs)')
   };
 
   function showRun(runId) {
@@ -958,15 +1009,17 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     app.appendChild(heading);
     arrived(t('Run a file'), heading, t('Run a file'));
     var st = o.settings || {};
+    var simple = st.view !== 'full';
     if (!runForm.actor) runForm.actor = st.actor || o.default_actor || '';
     if (!runForm.policy) runForm.policy = st.policy || 'business';
+    app.appendChild(viewSwitch(st, simple, runId));
     var files = h('select', { id: 'run-file' }, h('option', { value: '', text: o.files.length ? t('Choose a file…') : t('No data files found') }), o.files.map(opt));
     var schemas = h('select', { id: 'run-schema' }, h('option', { value: '', text: o.schemas.length ? t('Choose a schema…') : t('No schema files found') }), o.schemas.map(opt));
     var analyses = h('select', { id: 'run-analysis' }, h('option', { value: '', text: t('No metrics (cleaning only)') }), o.analyses.map(opt));
-    var policy = h('select', { id: 'run-policy' }, o.policies.map(function (p) { return h('option', { value: p.name, text: p.name }); }));
+    var policy = h('select', { id: 'run-policy' }, o.policies.map(function (p) { return h('option', { value: p.name, text: simple && POLICY_PLAIN[p.name] ? POLICY_PLAIN[p.name] : p.name }); }));
     var actor = h('input', { id: 'run-actor', type: 'text', maxlength: '80', autocomplete: 'off', value: runForm.actor });
-    var go = h('button', { type: 'button', class: 'primary', id: 'run-go', text: t('Run') });
-    var draft = h('button', { type: 'button', class: 'secondary small', id: 'run-draft', text: t('Draft a schema from the chosen file') });
+    var go = h('button', { type: 'button', class: 'primary', id: 'run-go', text: simple ? t('Check my file') : t('Run') });
+    var draft = h('button', { type: 'button', class: 'secondary small', id: 'run-draft', text: simple ? t('Next: look at the columns') : t('Draft a schema from the chosen file') });
     var sample = h('button', { type: 'button', class: 'secondary small', id: 'run-sample', text: t('Create a fake sample file to try') });
     var msg = h('div', { class: 'small', id: 'run-msg', role: 'status' });
     if (runForm.flash) { msg.textContent = runForm.flash; runForm.flash = ''; }
@@ -976,7 +1029,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
       var wanted = runForm[x[0]];
       if (wanted && Array.prototype.some.call(x[1].options, function (op) { return op.value === wanted; })) x[1].value = wanted;
     });
-    function remember() { runForm.file = files.value; runForm.schema = schemas.value; runForm.analysis = analyses.value; runForm.policy = policy.value; runForm.actor = actor.value; }
+    function remember() { runForm.file = files.value; runForm.schema = schemas.value; runForm.analysis = analyses.value; runForm.policy = policy.value; runForm.actor = actor.value; keepForm(); }
     var fit = h('div', { class: 'small', id: 'run-fit', role: 'status' });
     var metricsFit = h('div', { class: 'small', id: 'run-metrics-fit', role: 'status' });
     var fitSeq = 0;
@@ -997,16 +1050,18 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         size.textContent = t('{0}: a file this big is read in pieces, so memory stays flat (it needs free disk space for the work files).', sizeText);
         return;
       }
-      var needGb = item.bytes * 25 / 1073741824;
+      var needGb = item.bytes * (/\.xls[xm]$/i.test(item.name) ? 150 : 25) / 1073741824;                 // a workbook is compressed, so it unpacks to far more
       var fmt = function (g) { return g >= 0.1 ? g.toFixed(1) : g.toFixed(2); };
       if (limitGb && needGb > limitGb) {
         size.className = 'small warn-note';
         size.textContent = t('⚠ {0}: loading it needs roughly {1} GB of memory, and the limit is {2} GB, so the run will probably be refused. Raise the memory limit in Settings (only if this computer has that much free RAM).', sizeText, fmt(needGb), limitGb);
       } else {
         size.className = 'small muted';
-        size.textContent = limitGb ? t('{0}: needs roughly {1} GB of memory (limit {2} GB).', sizeText, fmt(needGb), limitGb) : t('{0}: needs roughly {1} GB of memory.', sizeText, fmt(needGb));
+        if (needGb < 0.1) size.textContent = t('{0}: a small file, any computer can handle it.', sizeText);
+        else size.textContent = limitGb ? t('{0}: needs roughly {1} GB of memory (limit {2} GB).', sizeText, fmt(needGb), limitGb) : t('{0}: needs roughly {1} GB of memory.', sizeText, fmt(needGb));
       }
     }
+    var reviewBox = null;                                                    // the table for checking a fresh draft, when there is one
     function refresh() {
       remember();
       policyNote.textContent = (POLICY_TEXT[policy.value] || '') + (st.max_file_mb ? ' ' + t('Your Settings limit files to {0} MB.', st.max_file_mb) : '') + (st.max_memory_gb ? ' ' + t('Memory limit from Settings: {0} GB.', st.max_memory_gb) : '');
@@ -1015,6 +1070,13 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
       if (!schemas.value) missing.push(t('a schema'));
       if (!actor.value.trim()) missing.push(t('your name'));
       go.disabled = missing.length > 0;
+      if (simple) {                                                          // one thing to press at a time: look at the columns of a new kind of file, or check the file
+        var isNew = !!files.value && !schemas.value;
+        go.hidden = isNew; draft.hidden = !isNew; draft.className = isNew ? 'primary' : 'secondary small';
+        if (isNew) missing = missing.filter(function (x) { return x !== t('a schema'); });
+        else if (!files.value) missing = missing.filter(function (x) { return x !== t('a schema'); });
+      }
+      if (reviewBox) reviewBox.hidden = schemas.value !== runForm.review.id;
       why.textContent = missing.length ? t('To run, choose {0}.', missing.join(', ').replace(/, ([^,]*)$/, function (m, last) { return t(' and ') + last; })) : '';
       draft.disabled = !files.value;
       sizeNote();
@@ -1059,9 +1121,14 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         : t('⚠ This metrics file does not fit this schema: the metric “{0}” cannot run, so the run would stop.', ch.metric);
       metricsFit.appendChild(h('span', { text: why + ' ' }));
       if (m.best && m.best.id !== ch.id) {
-        metricsFit.appendChild(h('button', { type: 'button', class: 'secondary small', id: 'run-metrics-use', text: t('Use {0} instead (fits)', m.best.name), onclick: function () { analyses.value = m.best.id; remember(); refresh(); checkFit(); } }));
+        metricsFit.appendChild(h('button', { type: 'button', class: 'secondary small', id: 'run-metrics-use', text: t('Use {0} instead (fits)', m.best.name), onclick: function () { choose(analyses, m.best); remember(); refresh(); checkFit(); } }));
       }
       metricsFit.appendChild(h('button', { type: 'button', class: 'secondary small', id: 'run-metrics-none', text: t('Run without metrics'), onclick: function () { analyses.value = ''; remember(); refresh(); checkFit(); } }));
+    }
+    function newKind() {
+      if (!simple || !files.value || schemas.value) return;
+      fit.className = 'small';
+      fit.textContent = t('This kind of file is new to datapipe. Press the button: it reads the file and suggests what each column should hold, and you only confirm.');
     }
     // Before anything runs: does the chosen schema describe this file? If not, say so and offer the schema that does.
     function checkFit() {
@@ -1072,44 +1139,64 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
       api('/api/run/check', { method: 'POST', body: { file: files.value, schema: schemas.value, analysis: analyses.value, policy: policy.value } }).then(function (r) {
         if (mine !== fitSeq) return;
         showMetrics(r.metrics);
-        if (!r.known) return;
+        if (!r.known) { newKind(); return; }
         var best = r.best, ch = r.chosen;
+        if (best && best.matched === 0) best = null;                                             // a schema that requires nothing "fits" every file; one that knows none of its columns is no help
         if (!schemas.value && best && best.missing_required_count === 0) {
-          schemas.value = best.id;                                                              // nothing chosen yet: pick the schema that fits...
+          choose(schemas, best);                                                              // nothing chosen yet: pick the schema that fits...
           if (!analyses.value) pickTwin(best.name);                                             // ...and the metrics file that goes with it
           remember(); refresh(); checkFit(); return;
         }
-        if (ch && ch.missing_required_count === 0) {
+        if (!ch) { newKind(); return; }
+        if (ch.missing_required_count === 0 && ch.extra_in_file && policy.value === 'regulated') {
+          fit.className = 'small warn-note';
+          fit.textContent = t('⚠ The file has {0} columns this schema does not describe. The regulated policy stops such a run: add them to the schema, or choose another policy.', ch.extra_in_file);
+        } else if (ch.missing_required_count === 0) {
           fit.className = 'small ok-note';
           fit.textContent = '✓ ' + t('This schema fits the file: {0} of its {1} columns are in the file', ch.matched, ch.schema_columns) + (ch.extra_in_file ? ' ' + t('({0} file columns are not in the schema)', ch.extra_in_file) : '') + '.';
         } else if (ch) {
           fit.className = 'small warn-note';
           fit.appendChild(h('span', { text: t('⚠ This schema does not fit this file: {0} required columns are missing (for example {1}), and only {2} of {3} schema columns are in the file. The run would be stopped.', ch.missing_required_count, ch.missing_required.slice(0, 4).join(', '), ch.matched, ch.schema_columns) + ' ' }));
           if (best && best.id !== ch.id && best.missing_required_count === 0) {
-            fit.appendChild(h('button', { type: 'button', class: 'secondary small', text: t('Use {0} instead (fits)', best.name), onclick: function () { schemas.value = best.id; pickTwin(best.name); remember(); refresh(); checkFit(); } }));      // a new schema brings its own metrics file
+            fit.appendChild(h('button', { type: 'button', class: 'secondary small', text: t('Use {0} instead (fits)', best.name), onclick: function () { choose(schemas, best); pickTwin(best.name); remember(); refresh(); checkFit(); } }));      // a new schema brings its own metrics file
           } else if (!best || best.missing_required_count > 0) {
             fit.appendChild(h('span', { text: t('None of the listed schemas fits; use “Draft a schema from the chosen file”.') }));
           }
         }
       }).catch(function () {});
     }
+    if (simple) files.addEventListener('change', function () { schemas.value = ''; analyses.value = ''; });      // the schema is not on show here, so a new file always looks for its own
     [files, schemas, analyses, policy].forEach(function (c) { c.addEventListener('change', checkFit); });
     [files, schemas, analyses, policy].forEach(function (c) { c.addEventListener('change', refresh); });
     actor.addEventListener('input', refresh);
 
     var dataField = field(t('Data file'), 'run-file', files, o.files.length ? t('Not in the list? Choose it from anywhere on this computer.') : t('Nothing in the list yet. Choose a file from anywhere on this computer.'));
-    if (o.can_browse) dataField.appendChild(h('div', { class: 'btns' }, browse));
-    app.appendChild(h('div', { class: 'card' },
-      h('p', { class: 'small muted', text: t('Everything stays on this computer. Pick a data file and the schema that describes it; the cleaned data, the bad rows and the metrics are written to a new run folder.') }),
+    dataField.appendChild(h('div', { class: 'small muted', text: t('It can be Excel (.xlsx), CSV, TSV, JSON, JSON Lines or an SQL dump.') }));
+    if (o.can_browse) dataField.appendChild(h('div', { class: 'btns' }, browse, simple ? sample : null));
+    else if (simple) dataField.appendChild(h('div', { class: 'btns' }, sample));
+    var schemaField = field(t('Schema (what each column should look like)'), 'run-schema', schemas, t('No schema yet? Choose the file, then use the draft button below.'));
+    var metricsField = field(t('Metrics (what the report should answer)'), 'run-analysis', analyses, t('Totals and groupings for the report. Optional: without them you still get the cleaned data and a summary of every column.'));
+    schemaField.hidden = metricsField.hidden = simple;
+    if (simple) dataField.querySelector('label').textContent = t('Step 1. Choose your file');
+    app.appendChild(h('div', { class: simple ? 'card simple' : 'card', id: 'run-form' },
+      h('p', { class: 'small muted', text: simple ? t('datapipe checks every row of your table, sets the bad ones aside with the reason, and gives you a clean file and a report. Your original is never changed, and nothing leaves this computer.')
+        : t('Everything stays on this computer. Pick a data file and the schema that describes it; the cleaned data, the bad rows and the metrics are written to a new run folder.') }),
       h('div', { class: 'runfields' },
-        dataField,
-        field(t('Schema (what each column should look like)'), 'run-schema', schemas, t('No schema yet? Choose the file, then use the draft button below.')),
-        field(t('Metrics (what the report should answer)'), 'run-analysis', analyses),
-        field(t('Policy'), 'run-policy', policy), field(t('Your name (goes into the audit log)'), 'run-actor', actor)),
-      h('details', { id: 'run-path-box', class: 'folds', open: o.can_browse ? null : '' }, h('summary', { text: o.can_browse ? t('Or paste the full path of a file') : t('Paste the full path of a file (no file window is available here)') }),
+        dataField, schemaField, metricsField,
+        field(simple ? t('Step 2. What is in the file?') : t('Policy'), 'run-policy', policy), field(simple ? t('Step 3. Your name (goes into the audit log)') : t('Your name (goes into the audit log)'), 'run-actor', actor)),
+      simple ? null : h('details', { id: 'run-path-box', class: 'folds', open: o.can_browse ? null : '' }, h('summary', { text: o.can_browse ? t('Or paste the full path of a file') : t('Paste the full path of a file (no file window is available here)') }),
         h('label', { class: 'f', for: 'run-path', text: t('Full path of a data, schema or metrics file') }), pathBox, h('div', { class: 'btns' }, pathGo)),
-      size, fit, metricsFit, policyNote, h('div', { class: 'btns' }, go, draft, sample), why, msg));
+      policyNote, size, fit, metricsFit, h('div', { class: 'btns' }, go, draft, simple ? null : sample), why, msg));
+    if (runForm.review && Array.prototype.some.call(schemas.options, function (op) { return op.value === runForm.review.id; })) {
+      reviewBox = schemaReview(runForm.review, msg, function (saved) {
+        runForm.schema = saved.id; runForm.review = null;
+        runForm.flash = simple ? t('Saved. Now press “Check my file”.') : t('Saved as {0} and chosen. Now press “Run”.', saved.name);
+        showRun();
+      });
+      app.appendChild(reviewBox);
+    }
     app.appendChild(resultBox);
+    app.appendChild(helpBox(simple));
 
     var addBox = h('details', { id: 'add-files', class: 'folds' }, h('summary', { text: t('Where the lists come from') }),
       h('p', { class: 'small', text: t('The lists show the files in these folders, plus the files you chose yourself: the app remembers the last {0}, newest first, even after you close it. Choosing never copies a file; the run reads it where it is.', o.max_chosen) }),
@@ -1125,7 +1212,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
             showRun(runId);
           }).catch(function (e) { msg.textContent = e.message; });
         } })));
-    app.appendChild(addBox);
+    if (!simple) app.appendChild(addBox);
 
     var recent = h('div', { class: 'card' }, h('h3', { text: t('Earlier runs') }));
     if (!o.recent.length) recent.appendChild(h('p', { class: 'small muted', text: t('None yet.') }));
@@ -1133,7 +1220,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
       var c = r.counts || {};
       recent.appendChild(h('div', { class: 'row small' },
         h('button', { type: 'button', class: 'back', text: (r.file || t('(file)')) + ' · ' + r.run_id.slice(0, 15), onclick: function () { location.hash = '#/run/' + r.run_id; } }),
-        badge(RUN_STATUS_BADGE, r.status), c.rows_total !== undefined ? h('span', { class: 'muted', text: t('{0} valid of {1} rows', c.valid, c.rows_total) }) : null));
+        r.signoff ? h('span', { class: 'badge b-ok', text: t('Signed off') }) : badge(RUN_STATUS_BADGE, r.status), c.rows_total !== undefined ? h('span', { class: 'muted', text: t('{0} valid of {1} rows', c.valid, c.rows_total) }) : null));
     });
     app.appendChild(recent);
     refresh();
@@ -1159,8 +1246,10 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     draft.addEventListener('click', function () {
       msg.textContent = t('Reading the file…'); draft.disabled = true;
       api('/api/run/draft-schema', { method: 'POST', body: { file: files.value } }).then(function (res) {
-        msg.textContent = t('Draft saved ({0} columns): {1}.', res.columns, res.saved_as) + ' ' + tm(res.note) + ' ' + t('Reload this page to pick it from the list.');
-        refresh();
+        runForm.schema = res.id; runForm.analysis = '';
+        runForm.review = { id: res.id, columns: res.findings, fresh: true };
+        runForm.flash = simple ? '' : t('Draft saved ({0} columns): {1}.', res.columns, res.saved_as);
+        showRun();                                                          // redrawn from fresh lists, so the draft is in the list and chosen
       }).catch(function (e) { msg.textContent = e.message; refresh(); });
     });
     go.addEventListener('click', function () {
@@ -1177,6 +1266,149 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     } else {
       api('/api/run/status').then(function (s) { if (seq === navSeq && s.state === 'running') watch(seq, msg, go, refresh); }).catch(function () {});
     }
+  }
+
+  // Simple or full: the same page and the same checks, with fewer choices on show. Saved like the other settings.
+  function viewSwitch(st, simple, runId) {
+    function pick(view) {
+      return function () {
+        var next = {};
+        Object.keys(st).forEach(function (k) { next[k] = st[k]; });
+        next.view = view;
+        api('/api/settings', { method: 'POST', body: next }).then(function () { showRun(runId); }).catch(showError);
+      };
+    }
+    return h('div', { class: 'viewswitch' }, h('div', { class: 'seg', role: 'group', 'aria-label': t('How much this page shows') },
+      h('button', { type: 'button', id: 'view-simple', 'aria-pressed': simple ? 'true' : 'false', text: t('Simple'), onclick: pick('simple') }),
+      h('button', { type: 'button', id: 'view-full', 'aria-pressed': simple ? 'false' : 'true', text: t('All options'), onclick: pick('full') })),
+      h('span', { class: 'small muted', text: simple ? t('Three steps. For schemas, metrics and file paths choose “All options”.') : t('Every choice is on show. New here? Choose “Simple”.') }));
+  }
+
+  var TYPE_NAMES = [['string', t('Text')], ['integer', t('Whole number')], ['decimal', t('Number (with decimals)')], ['date', t('Date (2026-01-31)')], ['boolean', t('Yes / no')]];
+  // A fresh draft, as a table a person can check without opening a JSON file.
+  function schemaReview(review, msg, done) {
+    var heading = h('h3', { text: t('Check what datapipe understood about the columns') });
+    var body = h('tbody');
+    function rowsText(n, list) { return n > list.length ? list.join(', ') + '…' : list.join(', '); }
+    var controls = review.columns.map(function (c) {
+      var label = show(c.source);
+      var type = h('select', { 'aria-label': t('What the column {0} holds', label) }, TYPE_NAMES.map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
+      type.value = c.type;
+      function tick(on, name) { var b = h('input', { type: 'checkbox', 'aria-label': name + ': ' + label }); b.checked = !!on; return b; }
+      var required = tick(c.required, t('Must be filled in')), pii = tick(c.pii, t('Personal data')), unique = tick(c.unique, t('No repeats'));
+      var found = h('td', { class: 'small' });
+      function describe() {
+        clear(found);
+        if (c.misfits && type.value === c.type) found.appendChild(h('div', { class: 'warn-note', text: t('⚠ Does not fit this type: {0} (rows {1}). Those rows will be set aside.', c.misfits, rowsText(c.misfits, c.misfit_rows)) }));
+        if (c.blanks) found.appendChild(h('div', { class: required.checked ? 'warn-note' : 'muted', text: required.checked ? t('⚠ Empty: {0} (rows {1}). Those rows will be set aside.', c.blanks, rowsText(c.blanks, c.blank_rows)) : t('Empty: {0} (rows {1}). Allowed, unless you tick “Must be filled in”.', c.blanks, rowsText(c.blanks, c.blank_rows)) }));
+        if (!found.firstChild) found.appendChild(h('span', { class: 'ok-note', text: '✓' }));
+      }
+      type.addEventListener('change', describe); required.addEventListener('change', describe); describe();
+      body.appendChild(h('tr', null, h('th', { scope: 'row', text: label }), h('td', null, type), h('td', { class: 'tick', 'data-label': t('Must be filled in') }, required), h('td', { class: 'tick', 'data-label': t('Personal data') }, pii), h('td', { class: 'tick', 'data-label': t('No repeats') }, unique), found));
+      return function () { return { name: c.name, type: type.value, required: required.checked, pii: pii.checked, unique: unique.checked }; };
+    });
+    var save = h('button', { type: 'button', class: 'primary', id: 'schema-save', text: t('Looks right: save') });
+    var err = h('div', { class: 'small err', role: 'alert' });
+    save.addEventListener('click', function () {
+      save.disabled = true; err.textContent = '';
+      api('/api/run/save-schema', { method: 'POST', body: { schema: review.id, columns: controls.map(function (get) { return get(); }) } }).then(done)
+        .catch(function (e) { err.textContent = e.message; save.disabled = false; });
+    });
+    var card = h('div', { class: 'card tablecard', id: 'schema-review' }, heading,
+      h('p', { class: 'small muted', text: t('This is a guess from the values in the file. Correct what is wrong: only you know what the columns mean. Row 1 is the first row under the header.') }),
+      h('table', { class: 'metric schemacheck' }, h('thead', null, h('tr', null,
+        [t('Column'), t('What it holds'), t('Must be filled in'), t('Personal data'), t('No repeats'), t('In your file')].map(function (x) { return h('th', { scope: 'col', text: x }); }))), body),
+      h('p', { class: 'small muted', text: t('Personal data (names, e-mails, phones) is hidden in the results unless the file is marked as not sensitive. “No repeats” suits a number or code that belongs to one row only.') }),
+      h('div', { class: 'btns' }, save), err);
+    if (review.fresh) {                                                     // just made: bring it into view and start reading there
+      review.fresh = false;
+      setTimeout(function () { card.scrollIntoView({ block: 'start' }); heading.setAttribute('tabindex', '-1'); heading.focus({ preventScroll: true }); }, 0);
+    }
+    return card;
+  }
+
+  // What the page is and what every part of it does, in the page itself.
+  function helpBox(simple) {
+    function item(name, text) { return h('li', null, h('b', { text: name }), document.createTextNode(' ' + text)); }
+    return h('details', { id: 'run-help', class: 'help' }, h('summary', { text: t('How it works, and what every button does') }), h('div', { class: 'card' },
+      h('h4', { text: t('What happens to your file') }),
+      h('ol', { class: 'small' },
+        h('li', { text: t('The file is read as it is; the original is never changed. A fingerprint (SHA-256) of it goes into the audit log.') }),
+        h('li', { text: t('Every value is checked against the schema: is it really a number, a date, is it filled in, does it repeat? Nothing is repaired or guessed.') }),
+        h('li', { text: t('A row with a problem is set aside in quarantine.csv with the reason. The good rows go on.') }),
+        h('li', { text: t('The DuckDB engine on this computer works out the numbers, and a second, independent calculation must agree with every column total.') }),
+        h('li', { text: t('You get the cleaned data (CSV and Excel) and a report. A clean file is only written when every check passed.') })),
+      h('h4', { text: t('What the parts of this page are') }),
+      h('ul', { class: 'small' },
+        item(t('Choose a file on this computer…'), t('opens the normal file window. The file is not copied or uploaded anywhere.')),
+        item(t('Create a fake sample file to try'), t('makes a table of invented buyers with a few deliberate mistakes, so that you can practise without your own data.')),
+        simple ? null : item(t('Or paste the full path of a file'), t('for when you already know where the file is; it does the same as the file window.')),
+        item(simple ? t('Next: look at the columns') : t('Draft a schema from the chosen file'), t('reads the file and suggests the type of every column, for you to correct and save.')),
+        simple ? null : item(t('Schema (what each column should look like)'), t('the rules for one kind of file. Made once, used for every file of that kind.')),
+        simple ? null : item(t('Metrics (what the report should answer)'), t('a small file of questions in SQL (totals, groupings). Without it the report has a summary of every column.')),
+        simple ? null : item(t('Where the lists come from'), t('the folders the app looks in, and the list of files you chose before.')),
+        item(t('Review mappings'), t('for a file whose columns are named differently from the schema (“E-mail” instead of “email”): the program proposes which is which, a second person confirms.')),
+        item(t('Settings'), t('your name, the usual policy, light or dark, language, size limits, an optional language model, and a check that the audit log is unchanged.'))),
+      h('h4', { text: t('Which policy to choose') }),
+      h('ul', { class: 'small' }, h('li', { text: POLICY_TEXT.low }), h('li', { text: POLICY_TEXT.business }), h('li', { text: POLICY_TEXT.regulated }))));
+  }
+
+  // One or two sentences on what to do with this result.
+  function nextSteps(r) {
+    var c = r.counts || {}, lines = [];
+    if (r.status === 'BLOCKED' && c.quarantined) {
+      lines.push(t('What to do: open quarantine.csv, it lists every bad row with the reason. Correct those rows in your own file and run it again.'));
+      if (r.policy === 'business' && c.valid) lines.push(t('The business policy stops when more than 5% of the rows are bad. To get the good rows anyway, choose the policy for data that is not sensitive (low): it has no such limit, but it does not hide personal data.'));
+    } else if (r.files.indexOf('clean.csv') >= 0) {
+      lines.push(r.excel ? t('What to do: download the Excel file. It has the cleaned data, the rows set aside with the reasons, and a summary of the columns.') : t('What to do: download the cleaned data below.'));
+      if (c.quarantined) lines.push(t('Rows set aside: {0}. They are not in the cleaned data; correct them in your own file and run it again if you need them.', c.quarantined));
+    }
+    return lines.length ? h('div', { class: 'nextstep small' }, lines.map(function (x) { return h('p', { text: x }); })) : null;
+  }
+
+  // The second person signs here. The same rules as `datapipe signoff`, checked by the server.
+  function signCard(r) {
+    if (r.signoff) {
+      return h('div', { class: 'banner ok', id: 'signed' }, h('span', { text: t('Signed off by {0} on {1}. Run by {2}.', r.signoff.reviewer, when(r.signoff.ts), r.actor || '') + (r.signoff.note ? ' ' + t('Note: {0}', r.signoff.note) : '') }));
+    }
+    if (r.status !== 'PENDING_SIGNOFF' || !RUN_ID_RE.test(r.run_id)) return null;
+    var who = h('input', { id: 'sign-name', type: 'text', maxlength: '80', autocomplete: 'off', value: fixedReviewer || null, disabled: !!fixedReviewer });
+    var note = h('input', { id: 'sign-note', type: 'text', maxlength: '500', autocomplete: 'off' });
+    var go = h('button', { type: 'button', class: 'primary', id: 'sign-go', text: t('I have checked it: sign off') });
+    var why = h('div', { class: 'small muted', id: 'sign-why', role: 'status' });
+    var err = h('div', { class: 'small err', id: 'sign-err', role: 'alert' });
+    function look() {
+      var name = who.value.trim(), same = name && person(name) === person(r.actor);
+      go.disabled = !name || same;
+      why.textContent = same ? t('This run was made by {0}. Someone else has to sign it.', r.actor) : (name ? '' : t('To sign, the second person types their own name.'));
+    }
+    who.addEventListener('input', look);
+    go.addEventListener('click', function () {
+      go.disabled = true; err.textContent = '';
+      api('/api/run/signoff', { method: 'POST', body: { run: r.run_id, reviewer: who.value.trim(), note: note.value.trim() } })
+        .then(function () { showRun(r.run_id); }).catch(function (e) { err.textContent = e.message; look(); });
+    });
+    var form = h('div', { class: 'signform', id: 'sign-form' }, h('h3', { text: t('Sign-off by a second person') }),
+      h('p', { class: 'small', text: t('Who is it? Any colleague who did not make this run and can judge the data: a team lead, another analyst, a data protection officer. They come to this computer (or you call them over), look at the numbers, the preview and the rows set aside, and sign with their own name.') }),
+      h('p', { class: 'small muted', text: t('Both names go into the audit log. The program does not check who is typing, so this is an agreement between people, not a lock. Working alone? Then the regulated policy is not for you: choose business.') }),
+      h('div', { class: 'runfields' }, field(t('Name of the second person'), 'sign-name', who), field(t('Note (optional)'), 'sign-note', note)),
+      h('div', { class: 'btns' }, go), why, err);
+    look();
+    return form;
+  }
+
+  // What is in each column: the built-in statistics, which every run has even without a metrics file.
+  function columnsCard(r) {
+    var names = Object.keys(r.profile || {});
+    if (!names.length) return null;
+    function td(v, num) { return h('td', { class: num ? 'num' : null, text: v === null || v === undefined ? '–' : String(v).replace(/^(-?[0-9]+)(\.[0-9]*?)0+$/, function (m, a, b) { return b === '.' ? a : a + b; }) }); }
+    return h('div', { class: 'card tablecard', id: 'run-columns' }, h('table', { class: 'metric' }, h('caption', { text: t('Summary of the columns') }),
+      h('thead', null, h('tr', null, [t('Column'), t('Filled in'), t('Empty'), t('Different values'), t('Smallest'), t('Largest'), t('Sum')].map(function (x, i) { return h('th', { scope: 'col', class: i ? 'num' : null, text: x }); }))),
+      h('tbody', null, names.map(function (n) {
+        var s = r.profile[n], hiddenCol = 'note' in s;
+        return h('tr', null, h('th', { scope: 'row', text: n }), td(s.rows - s.nulls, true), h('td', { class: s.nulls ? 'num warn-note' : 'num', text: s.nulls }), td(s.distinct, true),
+          td(hiddenCol ? t('hidden') : s.min, true), td(hiddenCol ? t('hidden') : s.max, true), td(s.sum, true));
+      }))), h('p', { class: 'small muted', text: t('Only the rows that passed every check are counted here.') }));
   }
 
   var RUN_STATUS_BADGE = {};
@@ -1222,23 +1454,26 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     clear(box);
     var st = RUN_STATUS[r.status] || ['b-neutral', String(r.status), ''];
     var card = h('div', { class: 'card', id: 'run-summary' },
-      h('div', { class: 'row spread' }, h('h3', { text: t('Result for {0}', r.source || t('file')) }), h('span', { class: 'badge ' + st[0], text: st[1] })),
-      h('p', { class: 'small', text: st[2] }));
+      h('div', { class: 'row spread' }, h('h3', { text: t('Result for {0}', r.source || t('file')) }), r.signoff ? h('span', { class: 'badge b-ok', text: t('Signed off') }) : h('span', { class: 'badge ' + st[0], text: st[1] })),
+      r.signoff ? null : h('p', { class: 'small', text: st[2] }));
     var c = r.counts;
     if (c) {
       card.appendChild(h('div', { class: 'row small' },
         h('span', { class: 'chip', text: t('{0} rows read', c.rows_total) }), h('span', { class: 'chip', text: t('{0} valid', c.valid) }),
         h('span', { class: 'chip', text: t('{0} set aside', c.quarantined) }),
+        r.policy ? h('span', { class: 'chip', id: 'run-policy-used', text: t('policy: {0}', r.policy) }) : null,
         r.reconciliation && r.reconciliation.checks ? h('span', { class: 'chip', text: t('{0} cross-checks, {1} mismatches', r.reconciliation.checks, r.reconciliation.mismatches) }) : null));
     }
-    if (r.reasons.length) card.appendChild(h('ul', { class: 'reasons' + (r.status === 'FAILED' || r.status === 'BLOCKED' ? ' rej' : '') }, r.reasons.map(function (x) { return h('li', { text: tm(x) }); })));
+    append(card, nextSteps(r));
+    if (r.reasons.length && !r.signoff) card.appendChild(h('ul', { class: 'reasons' + (r.status === 'FAILED' || r.status === 'BLOCKED' ? ' rej' : '') }, r.reasons.map(function (x) { return h('li', { text: tm(x) }); })));
     if (r.warnings.length) card.appendChild(h('ul', { class: 'reasons' }, r.warnings.map(function (x) { return h('li', { text: tm(x) }); })));
     var labels = { 'clean.csv': t('Cleaned data (clean.csv)'), 'quarantine.csv': t('Bad rows and why (quarantine.csv)'), 'report.md': t('Report (report.md)'), 'result.json': t('Result (result.json)'), 'issues.json': t('Issues (issues.json)') };
     if (r.files.length && RUN_ID_RE.test(r.run_id)) {
       var links = h('div', { class: 'btns' });
+      if (r.excel) links.appendChild(h('a', { class: 'dl main', id: 'dl-excel', href: '/api/run/excel/' + r.run_id + '.xlsx', text: t('Everything in one Excel file (.xlsx)') }));
       r.files.forEach(function (n) {
         if (!labels[n]) return;
-        links.appendChild(h('a', { class: n === 'clean.csv' ? 'dl main' : 'dl', href: '/api/run/download/' + r.run_id + '/' + n, text: labels[n] }));
+        links.appendChild(h('a', { class: n === 'clean.csv' && !r.excel ? 'dl main' : 'dl', href: '/api/run/download/' + r.run_id + '/' + n, text: labels[n] }));
       });
       card.appendChild(h('p', { class: 'small muted', text: t('Download (saved copies are also in the run folder):') }));
       card.appendChild(links);
@@ -1263,7 +1498,9 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
       card.appendChild(h('div', { class: 'btns' }, h('button', { type: 'button', class: 'primary', id: 'run-rerun-nometrics', text: t('Run again without metrics'), onclick: actions.rerunWithoutMetrics })));
     }
     if (r.outputs && r.outputs.clean_csv && r.policy !== 'low') card.appendChild(h('p', { class: 'small muted', text: t('Do not edit and re-save clean.csv: its checksum is recorded in the audit log.') }));
+    append(card, signCard(r));
     box.appendChild(card);
+    append(box, columnsCard(r));
     if (r.files.indexOf('clean.csv') >= 0 && RUN_ID_RE.test(r.run_id)) showPreview(box, r);
     Object.keys(r.metrics).forEach(function (name) {
       var m = r.metrics[name];
@@ -1320,6 +1557,8 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     // Language names are shown in their own language so they can always be found, and are never translated.
     var language = h('select', { id: 'set-language' }, [['system', t('Follow my computer')], ['en', 'English'], ['uk', 'Українська']].map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
     language.value = s.language || 'system';
+    var view = h('select', { id: 'set-view' }, [['simple', t('Simple: three steps')], ['full', t('All options')]].map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
+    view.value = s.view;
     var limitHint = h('div', { class: 'small muted', id: 'set-limit-hint' });
     var msg = h('div', { class: 'small', id: 'set-msg', role: 'status' });
     var save = h('button', { type: 'button', class: 'primary', id: 'set-save', text: t('Save settings') });
@@ -1334,11 +1573,11 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     function num(input) { var v = input.value.trim(); return v === '' ? null : (isNaN(Number(v)) ? v : Number(v)); }
     save.addEventListener('click', function () {
       save.disabled = true; msg.textContent = t('Saving…');
-      api('/api/settings', { method: 'POST', body: { actor: name.value, policy: policy.value, theme: theme.value, language: language.value, max_file_mb: num(maxFile), max_memory_gb: num(maxMem) } })
+      api('/api/settings', { method: 'POST', body: { actor: name.value, policy: policy.value, theme: theme.value, language: language.value, view: view.value, max_file_mb: num(maxFile), max_memory_gb: num(maxMem) } })
         .then(function (res) {
           if ((res.settings.language || 'system') !== (s.language || 'system')) { location.reload(); return; }      // every word on the page changes: start it afresh
           applyTheme(res.settings.theme);
-          runForm.actor = ''; runForm.policy = '';                       // the Run page re-reads its defaults
+          runForm.actor = ''; runForm.policy = ''; keepForm();           // the Run page re-reads its defaults
           msg.textContent = t('Saved. The next run uses these settings.');
         }).catch(function (e) { msg.textContent = e.message; })
         .then(function () { save.disabled = false; });
@@ -1351,7 +1590,8 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         field(t('Largest file to accept, in MB (empty = policy limit)'), 'set-maxfile', maxFile),
         field(t('Memory limit in GB (empty = policy limit)'), 'set-maxmem', maxMem),
         field(t('Language'), 'set-language', language),
-        field(t('Appearance'), 'set-theme', theme)),
+        field(t('Appearance'), 'set-theme', theme),
+        field(t('What the “Run a file” page shows'), 'set-view', view)),
       limitHint, h('div', { class: 'btns' }, save), msg));
 
     // ---- Language model: which server and model, whether it answers, and where the data would go.

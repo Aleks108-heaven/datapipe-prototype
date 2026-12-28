@@ -16,7 +16,8 @@ from .i18n import LANGUAGES
 from .service import ApiError
 
 THEMES = ("system", "light", "dark")
-DEFAULTS = {"actor": "", "policy": "business", "max_file_mb": None, "max_memory_gb": None, "theme": "system", "language": "system"}
+VIEWS = ("simple", "full")          # how much the Run page shows: three steps, or every choice
+DEFAULTS = {"actor": "", "policy": "business", "max_file_mb": None, "max_memory_gb": None, "theme": "system", "language": "system", "view": "simple"}
 FILE_MB_RANGE = (1, 100_000)
 MEMORY_GB_RANGE = (0.5, 1024)
 
@@ -47,7 +48,10 @@ def validate(payload):
     language = payload.get("language", "system")
     if language not in LANGUAGES:
         raise ApiError(400, "language must be system, en or uk")
-    return {"actor": clean_name(actor), "policy": policy, "theme": theme, "language": language,
+    view = payload.get("view", DEFAULTS["view"])
+    if view not in VIEWS:
+        raise ApiError(400, "view must be simple or full")
+    return {"actor": clean_name(actor), "policy": policy, "theme": theme, "language": language, "view": view,
             "max_file_mb": _number(payload.get("max_file_mb"), *FILE_MB_RANGE, "the file-size limit (MB)"),
             "max_memory_gb": _number(payload.get("max_memory_gb"), *MEMORY_GB_RANGE, "the memory limit (GB)")}
 

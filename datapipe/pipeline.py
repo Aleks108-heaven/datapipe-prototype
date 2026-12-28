@@ -287,6 +287,27 @@ def _scope_lines(doc):
     return out
 
 
+def _column_lines(doc):
+    """The built-in statistics as a table: what is in each column of the cleaned data, and above all how much of it is empty. An empty value in a
+    column the schema does not require is not an error, so nothing else in the report would mention it."""
+    profile = (doc.get("results") or {}).get("profile")
+    if not profile:
+        return []
+
+    def cell(stats, key):
+        if key in stats:
+            return "-" if stats[key] is None else str(stats[key])
+        return "masked" if "note" in stats and key != "sum" else "-"
+    lines = ["", "## Columns", "What is in each column of the cleaned data (the rows that passed every check).", "",
+             "| column | filled | empty | different values | smallest | largest | sum |", "|---|---|---|---|---|---|---|"]
+    for name, s in profile.items():
+        lines.append(f"| {name} | {s['rows'] - s['nulls']} | {s['nulls']} | " + " | ".join(cell(s, k) for k in ("distinct", "min", "max", "sum")) + " |")
+    gaps = [f"{name} ({s['nulls']})" for name, s in profile.items() if s["nulls"]]
+    if gaps:
+        lines += ["", f"Empty values: {', '.join(gaps)}. The schema allows them; mark a column as required in the schema to have such rows set aside."]
+    return lines
+
+
 def _write_report(run_dir, doc):
     lines = [f"# Run {doc['run_id']}", "", f"**Status:** {doc['status']}", ""]
     for r in doc["reasons"]:
@@ -313,8 +334,12 @@ def _write_report(run_dir, doc):
     if doc.get("outputs"):
         c = doc["outputs"]["clean_csv"]
         lines += ["", "## Cleaned data", f"- {c['file']}: {c['rows']} rows that passed every check, sha256 {c['sha256']}"]
+    lines += _column_lines(doc)
     if doc["results"]:
         lines += ["", "## Metrics"]
+        if not doc["results"]["metrics"]:
+            lines += ["No metrics file was chosen for this run, so there are no totals or groupings here. The table above describes each column; "
+                      "to get totals, choose a metrics file (for example examples/analysis_sales.json) and run again."]
         for name, m in doc["results"]["metrics"].items():
             lines += ["", f"### {name}", "| " + " | ".join(m["columns"]) + " |",
                       "|" + "---|" * len(m["columns"])]

@@ -14,9 +14,10 @@ from .llm import AnthropicProvider, HeuristicProvider, OpenAICompatProvider, con
 from .mapping import approve_mapping, build_request, egress_mode, propose_mapping
 from .pipeline import run_pipeline, signoff
 from .policy import POLICIES, get_policy
-from .schema import infer_schema, load_schema
+from .schema import draft_schema, load_schema
 
 
+FORMATS = ["csv", "json", "jsonl", "sql", "xlsx"]
 EXIT_USAGE = 64      # wrong command line; 2 means "blocked by policy" and must stay unambiguous for scripts
 
 
@@ -36,10 +37,10 @@ def build_parser():
     r.add_argument("--policy", choices=sorted(POLICIES), default="business")
     r.add_argument("--schema")
     r.add_argument("--analysis")
-    r.add_argument("--format", choices=["csv", "json", "jsonl", "sql"])
+    r.add_argument("--format", choices=FORMATS)
     r.add_argument("--encoding")
     r.add_argument("--delimiter")
-    r.add_argument("--table", help="table name for SQL dumps with several tables")
+    r.add_argument("--table", help="table name for an SQL dump with several tables, or sheet name for an Excel workbook with several sheets")
     r.add_argument("--records-path", help="dotted key of the record list in a JSON document")
     r.add_argument("--accept-inferred", action="store_true")
     r.add_argument("--actor")
@@ -54,7 +55,7 @@ def build_parser():
 
     i = sub.add_parser("infer", help="print a proposed schema for a file")
     i.add_argument("input")
-    i.add_argument("--format", choices=["csv", "json", "jsonl", "sql"])
+    i.add_argument("--format", choices=FORMATS)
     i.add_argument("--table")
 
     s = sub.add_parser("signoff", help="approve a PENDING_SIGNOFF run (reviewer must differ from the runner)")
@@ -73,7 +74,7 @@ def build_parser():
     m.add_argument("--base-url", help="API base URL (default: https://api.anthropic.com, or http://127.0.0.1:11434/v1 "
                                       "for openai-compat, which is Ollama's default)")
     m.add_argument("--min-confidence", type=float, default=0.8)
-    m.add_argument("--format", choices=["csv", "json", "jsonl", "sql"])
+    m.add_argument("--format", choices=FORMATS)
     m.add_argument("--table")
     m.add_argument("--out", help="where to write the proposal (default: <workdir>/mappings/)")
     m.add_argument("--dry-run", action="store_true", help="print exactly what would be sent to the LLM, send nothing")
@@ -163,7 +164,14 @@ def main(argv=None):
             low = get_policy("low")
             tbl = read_source(args.input, max_bytes=low.max_file_bytes, fmt=args.format, table=args.table,
                               max_memory_bytes=low.max_memory_bytes)
-            print(json.dumps(infer_schema(tbl, Path(args.input).stem).to_dict(), indent=2))
+            schema, findings = draft_schema(tbl, Path(args.input).stem)
+            for f in findings:                             # on stderr, so that "infer file > schema.json" still gives a clean file
+                if f["misfits"]:
+                    print(f"check {f['name']}: {f['misfits']} value(s) are not of type {f['type']} (rows {f['misfit_rows']}); "
+                          "those rows will be set aside", file=sys.stderr)
+                if f["blanks"]:
+                    print(f"check {f['name']}: {f['blanks']} empty value(s) (rows {f['blank_rows']}); add \"required\": true to refuse them", file=sys.stderr)
+            print(json.dumps(schema.to_dict(), indent=2))
             return 0
         worst = 0
         for path in args.inputs:

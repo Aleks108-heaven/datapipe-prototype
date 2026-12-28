@@ -228,10 +228,13 @@ def test_a_finished_run_shows_the_cleaned_data_a_main_download_button_and_a_fold
     expect(preview).to_contain_text(f"The first {SALES_ROWS} of {SALES_ROWS} rows of clean.csv; the file has all of them.")
     assert page.locator("#run-preview-table tbody tr").count() == SALES_ROWS and page.locator("#run-preview-table th").first.inner_text() == "order_id"
     assert "anna@example.com" in preview.inner_text()
-    main = page.get_by_role("link", name="Cleaned data (clean.csv)")
+    main = page.locator("#dl-excel")
     expect(main).to_have_class("dl main")                                             # the button the person came for stands out
     with page.expect_download() as d:
         main.click()
+    assert d.value.suggested_filename.endswith("-result.xlsx")
+    with page.expect_download() as d:
+        page.get_by_role("link", name="Cleaned data (clean.csv)").click()
     assert d.value.suggested_filename.endswith("-clean.csv")
     page.locator("#run-open-folder").click()
     expect(page.locator("#run-open-msg")).to_contain_text("The folder is open")
