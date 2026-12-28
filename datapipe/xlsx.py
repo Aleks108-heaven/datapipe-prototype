@@ -44,7 +44,8 @@ _REF = re.compile(r"([A-Z]{1,3})[0-9]{1,7}")
 
 
 # Every character that XML, and so an .xlsx file, cannot hold. The files datapipe writes are kept clear of them (workbook.py, formout.py).
-NOT_IN_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+_FORBIDDEN = [*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20), *range(0xD800, 0xE000), 0xFFFE, 0xFFFF]
+NOT_IN_XML = re.compile("[" + "".join(map(chr, _FORBIDDEN)) + "]")
 _ESCAPE = re.compile(r"_x([0-9A-Fa-f]{4})_")
 
 
