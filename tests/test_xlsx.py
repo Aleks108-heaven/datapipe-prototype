@@ -270,6 +270,22 @@ def test_memory_is_counted_by_the_width_of_the_table_not_only_by_rows(tmp_path):
         read_source(path, max_bytes=BIG, max_memory_bytes=200 * 1024 ** 2)
 
 
+def test_a_long_text_shared_by_many_cells_is_counted_for_every_one_of_them(tmp_path):
+    """Security review: 60 KB of file held one long text 3000 times over, and trimming its space copied it for each cell."""
+    path = book(tmp_path / "shared.xlsx", ("S", [["a"]] + [[" " + "x" * 10_000]] * 3000))
+    assert path.stat().st_size < 200_000
+    with pytest.raises(IngestError, match="too large"):
+        read_source(path, max_bytes=BIG, max_memory_bytes=200 * 1024 ** 2)
+    assert len(read_source(path, max_bytes=BIG, max_memory_bytes=2 * 1024 ** 3).rows) == 3000        # within the budget it is read as before
+
+
+def test_a_shared_text_has_the_same_length_limit_as_any_cell(tmp_path, monkeypatch):
+    monkeypatch.setattr("datapipe.xlsx.MAX_CELL_CHARS", 100)
+    path = book(tmp_path / "long.xlsx", ("S", [["a"], ["x" * 101]]))
+    with pytest.raises(IngestError, match="too large"):
+        read_source(path, max_bytes=BIG)
+
+
 def test_the_table_the_header_implies_is_capped_as_well(tmp_path, monkeypatch):
     monkeypatch.setattr("datapipe.xlsx.MAX_SHEET_CELLS", 1000)
     path = book(tmp_path / "wide.xlsx", ("S", [[f"c{i}" for i in range(100)]] + [[1]] * 20))          # 120 cells filled, 2000 in the table

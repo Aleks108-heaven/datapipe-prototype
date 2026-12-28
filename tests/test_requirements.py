@@ -58,6 +58,9 @@ def test_the_launchers_install_checked_files_and_run_nothing_from_the_folder_the
         text = (ROOT / "launchers" / name).read_text(encoding="utf-8")
         assert "PYTHONSAFEPATH=1" in text and ('cd /d "%ROOT%"' in text or 'cd "$ROOT"' in text)
         assert 'name = ' in text and "datapipe" in text and "launchers" in text                      # not any pyproject.toml above it
+        if name.endswith(".cmd"):                  # nothing from the launcher's own folder is run, not even before the setup starts
+            assert text.index('set "NoDefaultCurrentDirectoryInExePath=1"') < text.index("findstr")
+            assert "System32\\findstr.exe" in text
         assert "--require-hashes" in text and "--no-deps" in text and "requirements/runtime.txt" in text.replace("\\", "/")
 
 
