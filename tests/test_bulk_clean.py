@@ -235,6 +235,22 @@ def test_the_record_says_when_the_person_who_ran_it_confirmed_it(tmp_path, varia
     assert [r["data"]["same_person"] for r in AuditLog(tmp_path / "w" / "audit.jsonl").records() if r["event"] == "signoff"] == [True]
 
 
+def test_a_run_is_confirmed_once_even_when_the_signoff_file_is_not_there_yet(tmp_path):
+    res = run_pipeline(EX / "sales.csv", workdir=tmp_path / "w", policy_name="regulated", schema_path=SCHEMA, actor="alice")
+    signoff(tmp_path / "w", res.run_id, "alice")
+    (res.run_dir / "signoff.json").unlink()                     # as a second confirmation arriving before the file is written sees it
+    with pytest.raises(DataPipeError, match="already"):
+        signoff(tmp_path / "w", res.run_id, "bob")
+    events = [r["event"] for r in AuditLog(tmp_path / "w" / "audit.jsonl").records() if r["event"].startswith("signoff")]
+    assert events == ["signoff", "signoff_refused"]
+
+
+def test_names_in_mapping_records_are_tidied_like_everywhere_else(wd):
+    prop, _ = make_proposal(wd, GOOD, actor="  Alice\u200b  Smith ")
+    assert prop["actor"] == "Alice Smith"
+    assert build_approved_schema(prop, reviewer="  Bob   Jones ", accept_review=True).provenance["approved_by"] == "Bob Jones"
+
+
 @pytest.mark.parametrize("variant", ["ALICE", "alice ", "Al​ice"])
 def test_same_person_cannot_approve_their_own_mapping(wd, variant):
     prop, _ = make_proposal(wd, GOOD, actor="alice")

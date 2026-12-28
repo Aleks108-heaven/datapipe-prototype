@@ -390,8 +390,22 @@ def signoff(workdir, run_id, reviewer, note=""):
         _refuse_signoff(workdir, run_id, reviewer, "the cleaned data file is missing or was modified after the run; refusing to sign off")
     # The person who ran the file may be the one who checks it; the record says so, so nobody reads it as an independent check.
     same = same_person(reviewer, doc["actor"])
-    rec = AuditLog(Path(workdir) / "audit.jsonl").append(
-        "signoff", run_id, {"results_sha256": doc["results_sha256"], "note": note[:500], "same_person": same}, actor=reviewer)
+    taken = []
+
+    def only_once(records):
+        # asked while the log is locked: two confirmations sent at the same moment cannot both pass the file check above
+        if any(r["event"] == "signoff" and r["run_id"] == run_id for r in records):
+            taken.append(True)
+            raise DataPipeError("run has already been signed off")
+
+    try:
+        rec = AuditLog(Path(workdir) / "audit.jsonl").append(
+            "signoff", run_id, {"results_sha256": doc["results_sha256"], "note": note[:500], "same_person": same},
+            actor=reviewer, guard=only_once)
+    except DataPipeError:
+        if taken:
+            _refuse_signoff(workdir, run_id, reviewer, "run has already been signed off")
+        raise
     out = {"run_id": run_id, "reviewer": reviewer, "ts": rec["ts"], "results_sha256": doc["results_sha256"],
            "audit_hash": rec["hash"], "note": note[:500], "same_person": same}
     (run_dir / "signoff.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
