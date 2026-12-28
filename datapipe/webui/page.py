@@ -1376,8 +1376,10 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         return;
       }
       save.disabled = true; err.textContent = '';
+      var run = document.getElementById('run-go'), ran = run && run.disabled;       // until the page is redrawn it still names the draft, which saving removes
+      if (run) run.disabled = true;
       api('/api/run/save-schema', { method: 'POST', body: { schema: review.id, columns: controls.map(function (get) { return get(); }) } }).then(done)
-        .catch(function (e) { err.textContent = e.message; save.disabled = false; });
+        .catch(function (e) { err.textContent = e.message; save.disabled = false; if (run) run.disabled = ran; });
     });
     var card = h('div', { class: 'card tablecard', id: 'schema-review' }, heading,
       h('p', { class: 'small muted', text: t('This is a guess from the values in the file. Correct what is wrong: only you know what the columns mean. Row 1 is the first row under the header.') }),
