@@ -111,8 +111,9 @@ dl.meta dd{margin:0;overflow-wrap:anywhere}
 @media (max-width:520px){dl.meta{grid-template-columns:1fr}dl.meta dt{margin-top:var(--s2)}.titlerow{flex-wrap:wrap}}
 details{margin:var(--s2) 0 0}
 summary{cursor:pointer;color:var(--accent);padding:var(--s2) 0}
-#hints li{margin-bottom:var(--s2)}
-#hints .hint-go{display:block;margin-top:var(--s1)}
+#hints ul{list-style:none;padding:0;max-width:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr));gap:var(--s2);margin:var(--s2) 0}
+#hints li{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s2);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s3)}
+#hints .hint-go{margin-top:auto}
 pre{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:var(--s2);overflow:auto;max-height:320px;font:var(--fs-xs)/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;min-width:80px;flex:1}
 .bar>span{display:block;height:100%;background:var(--accent)}
@@ -197,7 +198,8 @@ table.metric th{color:var(--muted);font-weight:600}
 .viewswitch{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:center;margin:0 0 var(--s3)}
 .viewswitch .seg{margin-top:0}
 .viewswitch .seg button{min-height:var(--tap-sm);padding:var(--s1) var(--s4)}
-.simple .runfields{grid-template-columns:minmax(0,1fr);max-width:var(--measure);gap:var(--s4)}      /* one step under the other, read from top to bottom */
+.simple .runfields{grid-template-columns:minmax(0,1fr);max-width:var(--measure);gap:var(--s4)}      /* a narrow window: one step under the other */
+@media (min-width:900px){#run-form.simple .runfields{grid-template-columns:repeat(3,minmax(0,1fr));max-width:none;align-items:start}}      /* a wide one: the three steps side by side, left to right */
 .simple .runfield>label.f{font-size:1rem;font-weight:650;color:var(--text);margin-bottom:var(--s1)}
 .nextstep{border-left:3px solid var(--accent);padding:var(--s1) var(--s3);margin:var(--s3) 0}
 .nextstep p{margin:var(--s1) 0}
@@ -1591,7 +1593,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
       if (!list.length) return null;
       return h('details', { id: 'hints', open: 'open' }, h('summary', { text: t('What can be done with this file') }),
         h('ul', { class: 'small' }, list.map(function (hint) {
-          return h('li', null, h('span', { text: hint.text }), hint.more ? h('span', { class: 'muted', text: ' ' + hint.more }) : null,
+          return h('li', null, h('span', { text: hint.text }), hint.more ? h('span', { class: 'muted', text: hint.more }) : null,
             hint.spec ? h('button', { type: 'button', class: 'secondary small hint-go', 'aria-label': t('Show: {0}', hint.text), text: t('Show'),
               onclick: function () { follow(hint.spec); } }) : null);
         })),
