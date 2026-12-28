@@ -175,3 +175,70 @@ def test_the_limit_on_memory_follows_the_type_of_a_part_not_its_name(tmp_path, m
         read_source(rewrite(path, tmp_path / "hidden.xlsx", hide), max_bytes=BIG)
     big_sheet = book(tmp_path / "long.xlsx", ("S", [["a"]] + [["y" * 100] for _ in range(3000)]))           # a long sheet is read piece by piece
     assert len(read_source(big_sheet, max_bytes=BIG).rows) == 3000
+
+
+def test_a_part_cannot_pass_for_a_sheet_by_its_listed_type_alone(tmp_path, monkeypatch):
+    """Second security review: styles listed as a worksheet escaped the memory limit, although the reader reads them whole."""
+    from datapipe import xlsx
+    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
+    monkeypatch.setattr(xlsx, "MAX_WHOLE_BYTES", 200_000)
+
+    def lie(parts):
+        parts["xl/styles.xml"] = parts["xl/styles.xml"] + b" " * 300_000
+        parts["[Content_Types].xml"] = re.sub(rb'(PartName="/xl/styles.xml" ContentType=")[^"]+', rb"\1" + xlsx._WORKSHEET_TYPE.encode(),
+                                              parts["[Content_Types].xml"])
+
+    with pytest.raises(IngestError, match="too large to read once unpacked"):
+        read_source(rewrite(path, tmp_path / "lie.xlsx", lie), max_bytes=BIG)
+
+
+@pytest.mark.parametrize("extra,limit", [(b'<row r="3">' + b"<c/>" * 20_000 + b"</row>", "cells"),
+                                         (b'<row r="3"><c><is><t>' + b"x" * 300_000 + b"</t></is></c></row>", "bytes")])
+def test_one_enormous_row_is_refused_before_it_is_built(extra, limit, tmp_path, monkeypatch):
+    from datapipe import xlsx
+    monkeypatch.setattr(xlsx, "MAX_ROW_BYTES", 100_000)
+    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
+    sheet = "xl/worksheets/sheet1.xml"
+    wide = rewrite(path, tmp_path / "wide.xlsx", lambda p: p.__setitem__(sheet, p[sheet].replace(b"</sheetData>", extra + b"</sheetData>")))
+    monkeypatch.setattr(xlsx, "_load", lambda *a, **k: pytest.fail("the reader was started"))
+    with pytest.raises(IngestError, match="more rows or cells than a table can have"):
+        read_source(wide, max_bytes=BIG)
+
+
+def test_a_part_that_claims_a_smaller_size_than_it_unpacks_to_is_refused(tmp_path):
+    """Second security review: the limits rest on the claimed sizes, and the ZIP library does not hold a part to them while unpacking."""
+    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
+    with zipfile.ZipFile(path) as z:
+        info = z.getinfo("xl/styles.xml")
+    data = bytearray(path.read_bytes())
+    claimed = info.file_size.to_bytes(4, "little")
+    at = data.find(claimed, data.find(b"PK\x01\x02"))
+    while at > 0 and data[at - 4:at] != info.compress_size.to_bytes(4, "little"):
+        at = data.find(claimed, at + 1)
+    assert at > 0
+    data[at:at + 4] = (10).to_bytes(4, "little")
+    (tmp_path / "short.xlsx").write_bytes(bytes(data))
+    with pytest.raises(IngestError, match="not an Excel workbook"):
+        read_source(tmp_path / "short.xlsx", max_bytes=BIG)
+
+
+def test_a_sheet_with_a_document_type_is_refused(tmp_path):
+    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
+    sheet = "xl/worksheets/sheet1.xml"
+    bad = rewrite(path, tmp_path / "dtd.xlsx", lambda p: p.__setitem__(sheet, b'<!DOCTYPE worksheet [<!ENTITY a "aaaa">]>' + p[sheet]))
+    with pytest.raises(IngestError, match="not an Excel workbook"):
+        read_source(bad, max_bytes=BIG)
+
+
+def test_a_formula_that_gives_an_empty_text_is_a_saved_result(tmp_path):
+    """Excel writes =IF(A2="","",...) as a text cell with an empty value. Found on workbooks that ship with Office: all of one was refused."""
+    path = book(tmp_path / "ok.xlsx", ("S", [["a", "b"], [1, "PLACE"]]))
+    sheet = "xl/worksheets/sheet1.xml"
+
+    def formula(value):
+        return lambda p: p.__setitem__(sheet, re.sub(rb'<c r="B2"[^>]*>.*?</c>', b'<c r="B2" t="str"><f>IF(A2=1,"","x")</f>' + value + b"</c>", p[sheet]))
+
+    for value in (b"<v></v>", b"<v/>"):
+        assert read_source(rewrite(path, tmp_path / "empty.xlsx", formula(value)), max_bytes=BIG).rows == [{"a": 1, "b": None}]
+    with pytest.raises(IngestError, match=r"never saved \(the first is B2\)"):
+        read_source(rewrite(path, tmp_path / "none.xlsx", formula(b"")), max_bytes=BIG)
