@@ -1212,7 +1212,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     actor.addEventListener('input', refresh);
 
     var dataField = field(t('Data file'), 'run-file', files, o.files.length ? t('Not in the list? Choose it from anywhere on this computer.') : t('Nothing in the list yet. Choose a file from anywhere on this computer.'));
-    dataField.appendChild(h('div', { class: 'small muted', text: t('It can be Excel (.xlsx), SPSS (.sav, .zsav), CSV, TSV, JSON, JSON Lines or an SQL dump.') }));
+    dataField.appendChild(h('div', { class: 'small muted', text: t('It can be Excel (.xlsx, .xls), SPSS (.sav, .zsav), CSV, TSV, JSON, JSON Lines or an SQL dump.') }));
     if (o.can_browse) dataField.appendChild(h('div', { class: 'btns' }, browse, simple ? sample : null));
     else if (simple) dataField.appendChild(h('div', { class: 'btns' }, sample));
     var schemaField = field(t('Schema (what each column should look like)'), 'run-schema', schemas, t('No schema yet? Choose the file, then use the draft button below.'));

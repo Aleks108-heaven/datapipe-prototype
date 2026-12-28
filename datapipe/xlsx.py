@@ -388,39 +388,54 @@ def _value(v):
     return str(v)
 
 
-def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
-    book = _Book(data, max_memory_bytes, clock.monotonic() + MAX_READ_SECONDS)
-    warnings, rows, numbers, issues = [], [], [], []
-    header, width, trimmed, n = None, 0, 0, 0
+class TableRows:
+    """What the rows of a sheet become, for both Excel formats: the first filled row names the columns, every later one is a record."""
 
-    def on_row(cells, errors):
-        nonlocal header, width, trimmed, n
+    def __init__(self, max_memory_bytes):
+        self.max_memory_bytes = max_memory_bytes
+        self.header, self.width, self.trimmed, self.n = None, 0, 0, 0
+        self.rows, self.numbers, self.issues = [], [], []
+
+    def add(self, cells, errors):
         values = [_value(v) for v in cells]
-        if header is None:
+        if self.header is None:
             names = ["" if v is None else str(v) for v in values]
             if any(not name.strip() for name in names):
                 raise IngestError("the first filled row of the sheet must hold a name for every column, and one is empty; "
                                   "delete title rows above the table, or give the column a name")
-            header, trimmed = check_header(names)
-            width = len(header)
+            self.header, self.trimmed = check_header(names)
+            self.width = len(self.header)
             return
-        n += 1
+        self.n += 1
+        n, header, width = self.n, self.header, self.width
         if n % max(1, min(_MEM_CHECK_EVERY, 200_000 // width)) == 0:          # a row takes the header's width however little of it is filled
-            _check_memory(n, width, max_memory_bytes, partial=True)
+            _check_memory(n, width, self.max_memory_bytes, partial=True)
         if n * width > MAX_SHEET_CELLS:
             raise IngestError(TOO_LARGE)
         if len(values) > width:
-            issues.append((n, f"expected {width} fields, found {len(values)}"))
+            self.issues.append((n, f"expected {width} fields, found {len(values)}"))
             return
         if errors:
-            issues.append((n, f"the cell in column {header[min(errors)][:80]!r} holds an Excel error instead of a value"))     # repeated per row
+            self.issues.append((n, f"the cell in column {header[min(errors)][:80]!r} holds an Excel error instead of a value"))     # repeated per row
             return
         clean = [v.strip() if isinstance(v, str) else v for v in values]
         if any(isinstance(a, str) and a != b for a, b in zip(values, clean)):
-            trimmed += 1
+            self.trimmed += 1
         clean += [None] * (width - len(clean))
-        rows.append(dict(zip(header, clean)))
-        numbers.append(n)
+        self.rows.append(dict(zip(header, clean)))
+        self.numbers.append(n)
+
+    def table(self, format_, warnings):
+        if self.trimmed:
+            warnings.append(trimmed_warning(self.trimmed))
+        if not self.rows and not self.issues:
+            warnings.append("file has a header but no data rows")
+        return RawTable(format_, self.header or [], self.rows, self.numbers, self.issues, warnings)
+
+
+def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
+    book = _Book(data, max_memory_bytes, clock.monotonic() + MAX_READ_SECONDS)
+    warnings, found = [], TableRows(max_memory_bytes)
 
     with book.zip:
         part = book.choose(sheet, warnings)
@@ -429,7 +444,7 @@ def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
         def checked(cells, errors):                    # a formula without a result says more than whatever its empty cell would cause
             if not failed:
                 try:
-                    on_row(cells, errors)
+                    found.add(cells, errors)
                 except IngestError as exc:
                     failed.append(exc)
 
@@ -440,13 +455,7 @@ def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
                           "open the workbook in Excel, save it, and try again")
     if failed:
         raise failed[0]
-    if header is None:
-        header = []
-    if trimmed:
-        warnings.append(trimmed_warning(trimmed))
-    if not rows and not issues:
-        warnings.append("file has a header but no data rows")
-    return RawTable("xlsx", header, rows, numbers, issues, warnings)
+    return found.table("xlsx", warnings)
 
 
 def read_header(path, *, max_bytes, max_memory_bytes):

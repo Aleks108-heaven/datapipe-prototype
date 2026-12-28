@@ -6,7 +6,7 @@ You need **Python 3.11 or newer** (python.org; or `scoop install python` / `wing
 
 On the [project page](https://github.com/Aleks108-heaven/datapipe-prototype) press **Code, Download ZIP**, unpack it, and double-click a launcher in the `launchers` folder (below). The first start installs datapipe into its own folder, `~/datapipe/program`, from that copy, with every library checked against its recorded SHA-256 (needs the internet, about a minute). Newest version later: run the launcher with `update`.
 
-If you have Git and prefer a terminal: `python -m pip install git+https://github.com/Aleks108-heaven/datapipe-prototype.git` (Mac/Linux: `python3` if `python` is not found). It installs datapipe and its three libraries (DuckDB, openpyxl, python-pptx). Check it: `python -m datapipe policies` prints three lines.
+If you have Git and prefer a terminal: `python -m pip install git+https://github.com/Aleks108-heaven/datapipe-prototype.git` (Mac/Linux: `python3` if `python` is not found). It installs datapipe and its four libraries (DuckDB, openpyxl, python-pptx, xlrd). Check it: `python -m datapipe policies` prints three lines.
 
 What the app does and how to use it: [GUIDE_EN.md](GUIDE_EN.md), [GUIDE_UK.md](GUIDE_UK.md). A Ukrainian step-by-step guide with installation: [TESTER_GUIDE.md](TESTER_GUIDE.md).
 
@@ -49,4 +49,4 @@ Started without arguments (a double-click) it opens the app in your browser. On 
 - Nothing is code-signed (see above), so Windows and Mac warn about an unknown publisher. The setup wizard exists for Windows only; the Mac app comes as a disk image.
 - The app (all its pages and messages) is available in English and Ukrainian. The files a run writes (report, quarantine reasons, audit log), the command line and the reasons the checks give for a single row stay in English, so a report reads the same wherever it is opened. The Ukrainian text was written without a review by a native speaker: if a phrase reads oddly, it is one line in `datapipe/webui/i18n_uk.py`.
 - Tested by hand on Windows. The Mac app is built and tested on real macOS machines (Apple silicon and Intel) by GitHub's build: it is started the way a double-click starts it, answers, runs a file and quits when macOS asks it to. Nobody has yet used it on a Mac with a screen: how its icon behaves in the Dock, and the first-start question, are known only from the instructions above.
-- Excel `.xlsx` and SPSS `.sav`/`.zsav` files are read directly; the old `.xls`, Numbers files and Parquet are not (datapipe names what it is given and says what to do). The cleaned data can also be downloaded as an SPSS .sav file.
+- Excel `.xlsx`/`.xls` and SPSS `.sav`/`.zsav` files are read directly; `.xlsb`, Numbers files and Parquet are not (datapipe names what it is given and says what to do). The cleaned data can also be downloaded as an SPSS .sav file.

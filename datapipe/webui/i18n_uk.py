@@ -551,7 +551,7 @@ UI = {
     "Tables and calculations": "Таблиці та обчислення",
     "Counted from the rows that passed every check. Personal columns that are masked are not offered.":
         "Пораховано за рядками, що пройшли всі перевірки. Замасковані персональні стовпці не пропонуються.",
-    "It can be Excel (.xlsx), SPSS (.sav, .zsav), CSV, TSV, JSON, JSON Lines or an SQL dump.": "Це може бути Excel (.xlsx), SPSS (.sav, .zsav), CSV, TSV, JSON, JSON Lines або SQL-дамп.",
+    "It can be Excel (.xlsx, .xls), SPSS (.sav, .zsav), CSV, TSV, JSON, JSON Lines or an SQL dump.": "Це може бути Excel (.xlsx, .xls), SPSS (.sav, .zsav), CSV, TSV, JSON, JSON Lines або SQL-дамп.",
     "Empty: {0} (rows {1}).": "Порожніх: {0} (рядки {1}).",
     "What to do with rows where it is empty?": "Що робити з рядками, де тут порожньо?",
     "Keep them: empty is fine": "Залишити: порожнє значення припустиме",
@@ -824,7 +824,7 @@ SERVER = {
         "це файл, стиснений gzip, а не текстовий файл; спершу розпакуйте його (наприклад, gunzip data.csv.gz), а потім виберіть розпакований файл",
     "this is a ZIP-based file (an Excel .xlsx, a Word document or a ZIP archive), not a text file; give an Excel file its .xlsx ending back, and unpack a ZIP archive first":
         "це файл на основі ZIP (Excel .xlsx, документ Word або ZIP-архів), а не текстовий файл; в Excel виберіть «Зберегти як», CSV UTF-8, а ZIP-архів спершу розпакуйте",
-    "this is an old Excel or Word file (.xls, .doc), not a text file; in Excel use Save As, CSV UTF-8":
+    "this is an old Excel or Word file (.xls, .doc), not a text file; give an Excel file its .xls ending back":
         "це старий файл Excel або Word (.xls, .doc), а не текстовий файл; в Excel виберіть «Зберегти як», CSV UTF-8",
     "this is a SQLite database file, not an SQL text dump; make a dump with: sqlite3 your.db .dump > dump.sql, and choose that":
         "це файл бази даних SQLite, а не текстовий SQL-дамп; створіть дамп командою: sqlite3 your.db .dump > dump.sql, і виберіть його",
@@ -904,6 +904,7 @@ SERVER = {
     "in plain words: a difference like this often happens by chance, so these rows do not show that the two columns are linked": "простими словами: така різниця часто виходить випадково, тож ці рядки не показують зв’язку між двома колонками",
     "this schema has more columns than an Excel sheet holds": "у цій схемі більше стовпців, ніж вміщує аркуш Excel",
     "a name or a value in this schema has a character that an Excel file cannot hold": "у назві або значенні цієї схеми є символ, якого не вміщує файл Excel",
+    "this file ends in .xls but cannot be read as an old Excel workbook (it may be damaged, protected with a password, or another kind of file that was renamed); open it in Excel and save it as .xlsx": "файл має закінчення .xls, але не читається як стара книга Excel (можливо, він пошкоджений, захищений паролем або це інший файл, який перейменували); відкрийте його в Excel і збережіть як .xlsx",
 }
 
 UK = {**UI, **SERVER}

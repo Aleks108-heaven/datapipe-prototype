@@ -7,7 +7,7 @@ export PYTHONSAFEPATH=1
 ROOT="$HOME/datapipe"
 ENV="$ROOT/program"
 RUN="$ENV/bin/python"
-TRY="import sys, datapipe, duckdb, openpyxl, pptx"
+TRY="import sys, datapipe, duckdb, openpyxl, pptx, xlrd"
 HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$ROOT/files"
 cd "$ROOT" || exit 1
