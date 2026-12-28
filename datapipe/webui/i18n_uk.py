@@ -905,6 +905,8 @@ SERVER = {
     "this schema has more columns than an Excel sheet holds": "у цій схемі більше стовпців, ніж вміщує аркуш Excel",
     "a name or a value in this schema has a character that an Excel file cannot hold": "у назві або значенні цієї схеми є символ, якого не вміщує файл Excel",
     "this file ends in .xls but cannot be read as an old Excel workbook (it may be damaged, protected with a password, or another kind of file that was renamed); open it in Excel and save it as .xlsx": "файл має закінчення .xls, але не читається як стара книга Excel (можливо, він пошкоджений, захищений паролем або це інший файл, який перейменували); відкрийте його в Excel і збережіть як .xlsx",
+    "this .xls file is larger than 64 MB; open it in Excel and save it as .xlsx or CSV UTF-8": "цей файл .xls більший за 64 МБ; відкрийте його в Excel і збережіть як .xlsx або CSV UTF-8",
+    "this .xls file takes too long to read; open it in Excel and save it as .xlsx or CSV UTF-8": "цей файл .xls читається занадто довго; відкрийте його в Excel і збережіть як .xlsx або CSV UTF-8",
 }
 
 UK = {**UI, **SERVER}

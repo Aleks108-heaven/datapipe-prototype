@@ -41,7 +41,7 @@ def test_an_xls_and_an_xlsx_with_the_same_cells_are_read_alike(tmp_path):
     assert (old.format, new.format) == ("xls", "xlsx")
     assert (old.columns, old.rows, old.row_numbers) == (new.columns, new.rows, new.row_numbers)
     assert old.rows[0]["код"] == "007" and old.rows[0]["day"] == "2026-01-05" and old.warnings == new.warnings
-    assert read_header(tmp_path / "a.xls", max_bytes=10 ** 7) == ROWS[0]
+    assert read_header(tmp_path / "a.xls", max_bytes=10 ** 7, max_memory_bytes=None) == ROWS[0]
 
 
 def test_the_first_visible_sheet_with_data_is_read_and_others_are_named():
@@ -71,3 +71,40 @@ def test_damaged_files_never_end_in_anything_but_a_refusal_or_a_table():
             parse_xls(bytes(bad), max_memory_bytes=10 ** 8)
         except IngestError:
             pass
+
+
+def test_one_long_text_shown_by_many_cells_is_counted_every_time():
+    data = xls(("s", [["a"]] + [["y" * 30_000]] * 100))                                 # stored once, shown 100 times
+    assert len(parse_xls(data).rows) == 100
+    with pytest.raises(IngestError, match="too large"):
+        parse_xls(data, max_memory_bytes=8 * 1_000_000)                                 # room for a million characters
+
+
+def test_the_size_the_number_of_sheets_and_the_time_are_limited(tmp_path, monkeypatch):
+    from datapipe import xls as module
+    data = xls(("a", [["x"], [1]]), ("b", [["y"], [2]]))
+    (tmp_path / "a.xls").write_bytes(data)
+    for name, value, words in (("MAX_XLS_BYTES", 100, "larger than 64 MB"), ("MAX_SHEETS", 1, "too large"),
+                               ("MAX_READ_SECONDS", -1, "too long")):
+        with monkeypatch.context() as m:
+            m.setattr(module, name, value)
+            with pytest.raises(IngestError, match=words):
+                parse_xls(data)
+    monkeypatch.setattr(module, "MAX_HEADER_BYTES", 100)
+    with pytest.raises(IngestError, match="too large"):
+        read_header(tmp_path / "a.xls", max_bytes=10 ** 7, max_memory_bytes=None)
+
+
+def test_the_formulas_of_defined_names_are_not_worked_out(monkeypatch):
+    import xlrd.book
+
+    def never(*args, **kw):
+        raise AssertionError("a name was evaluated")
+
+    book = xlwt.Workbook()
+    book.add_sheet("s").write(0, 0, "x")
+    out = io.BytesIO()
+    book.save(out)
+    monkeypatch.setattr(xlrd.book, "evaluate_name_formula", never)
+    assert parse_xls(out.getvalue()).columns == ["x"]
+    assert xlrd.book.Book.names_epilogue(None) is None
