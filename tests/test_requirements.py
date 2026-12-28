@@ -12,7 +12,7 @@ from packaging.utils import canonicalize_name
 
 from conftest import EX, ROOT
 
-LOCKS = ["test", "build"]
+LOCKS = ["test", "build", "runtime"]
 PROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
 
 
@@ -50,6 +50,14 @@ def test_the_locks_are_complete_for_every_system(name):
                 continue
             wanted.add(canonicalize_name(r.name))
     assert not wanted - set(pins), f"missing from requirements/{name}.txt: {sorted(wanted - set(pins))}"
+
+
+def test_the_launchers_install_checked_files_and_run_nothing_from_the_folder_they_lie_in():
+    """Found by a security review: a file named duckdb.py beside a downloaded launcher would have been run, and nothing checked what was installed."""
+    for name in ("Start-datapipe.cmd", "start-datapipe.sh"):
+        text = (ROOT / "launchers" / name).read_text(encoding="utf-8")
+        assert "PYTHONSAFEPATH=1" in text and ('cd /d "%ROOT%"' in text or 'cd "$ROOT"' in text)
+        assert "--require-hashes" in text and "--no-deps" in text and "requirements/runtime.txt" in text.replace("\\", "/")
 
 
 def test_dependabot_uses_the_updater_that_keeps_the_locks_universal():

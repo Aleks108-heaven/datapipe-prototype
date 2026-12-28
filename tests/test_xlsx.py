@@ -3,6 +3,7 @@ workbook in which text stays text and numbers stay numbers."""
 import datetime as dt
 import io
 import re
+import time
 import zipfile
 from decimal import Decimal
 
@@ -132,3 +133,45 @@ def test_the_result_workbook_never_holds_a_formula_or_a_rounded_number(tmp_path)
     ws = openpyxl.load_workbook(io.BytesIO(workbook.build(tmp_path)))["Cleaned data"]
     assert [ws["A2"].value, ws["A2"].data_type] == ["00123", "s"] and ws["B2"].value == "12345678901234567.89"       # more digits than Excel keeps: left as text
     assert ws["A3"].data_type == "s" and ws["B3"].value == 5 and ws["A4"].value == "ab" and ws["B4"].value is None
+
+
+def rewrite(path, out, change):
+    """A copy of a workbook with its parts changed, to build files Excel itself would never write."""
+    with zipfile.ZipFile(path) as z:
+        parts = {n: z.read(n) for n in z.namelist()}
+    change(parts)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, b in parts.items():
+            z.writestr(n, b)
+    return out
+
+
+@pytest.mark.parametrize("row", [b'<row r="2000000000"><c r="A2000000000"><v>1</v></c></row>', b'<row r="3"><c r="ZZZ3"><v>1</v></c></row>'])
+def test_a_tiny_file_cannot_make_the_reader_invent_billions_of_cells(row, tmp_path):
+    """Found by a security review: an empty row costs nothing in the file and was made up, one by one, by the reader."""
+    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
+    sheet = "xl/worksheets/sheet1.xml"
+    far = rewrite(path, tmp_path / "far.xlsx", lambda p: p.__setitem__(sheet, p[sheet].replace(b"</sheetData>", row + b"</sheetData>")))
+    started = time.monotonic()
+    with pytest.raises(IngestError, match="more rows or cells than a table can have"):
+        read_source(far, max_bytes=BIG)
+    assert time.monotonic() - started < 60
+
+
+def test_the_limit_on_memory_follows_the_type_of_a_part_not_its_name(tmp_path, monkeypatch):
+    """Found by a security review: the shared texts renamed to any other file name escaped their limit."""
+    from datapipe import xlsx
+    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
+    monkeypatch.setattr(xlsx, "MAX_WHOLE_BYTES", 200_000)
+
+    def hide(parts):
+        kind = b"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"
+        parts["xl/worksheets/notasheet.xml"] = (b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>'
+                                                + b"x" * 300_000 + b"</t></si></sst>")
+        parts["[Content_Types].xml"] = parts["[Content_Types].xml"].replace(
+            b"</Types>", b'<Override PartName="/xl/worksheets/notasheet.xml" ContentType="' + kind + b'"/></Types>')
+
+    with pytest.raises(IngestError, match="too large to read once unpacked"):
+        read_source(rewrite(path, tmp_path / "hidden.xlsx", hide), max_bytes=BIG)
+    big_sheet = book(tmp_path / "long.xlsx", ("S", [["a"]] + [["y" * 100] for _ in range(3000)]))           # a long sheet is read piece by piece
+    assert len(read_source(big_sheet, max_bytes=BIG).rows) == 3000

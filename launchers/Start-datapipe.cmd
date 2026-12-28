@@ -1,19 +1,29 @@
 @echo off
 rem Double-click to start datapipe. Your files go in %USERPROFILE%\datapipe\files ; results are written to %USERPROFILE%\datapipe\work
 rem The first start installs datapipe into its own folder, %USERPROFILE%\datapipe\program (needs Python and the internet, about a minute).
-rem That folder is set up again by itself when Python was updated and the old one no longer runs. Newest version:  Start-datapipe.cmd update
+rem That folder is set up again when Python was updated and the old one no longer runs. Newest version:  Start-datapipe.cmd update
+rem Nothing is run from the folder this file happens to lie in (a Downloads folder may hold a file named like a program or a module).
 setlocal
+set "HERE=%~dp0"
+set "NoDefaultCurrentDirectoryInExePath=1"
+set "PYTHONSAFEPATH=1"
 set "ROOT=%USERPROFILE%\datapipe"
 set "ENV=%ROOT%\program"
 set "RUN=%ENV%\Scripts\python.exe"
 set "PYTHONUTF8=1"
 set "TRY=import sys, datapipe, duckdb, openpyxl"
 if not exist "%ROOT%\files" mkdir "%ROOT%\files"
+cd /d "%ROOT%"
+if errorlevel 1 goto :failed
 if /i "%~1"=="update" goto :setup
 "%RUN%" -c "%TRY%" >nul 2>nul
 if not errorlevel 1 goto :start
 if exist "%ENV%\pyvenv.cfg" (
-  echo Python has changed since the last start: setting datapipe up again. Your files and results are not touched.
+  echo Python has changed since the last start, so datapipe has to be set up again. Your files and results are not touched.
+  if not exist "%HERE%..\pyproject.toml" (
+    echo This downloads datapipe from github.com/Aleks108-heaven/datapipe-prototype. Close this window if you do not want that.
+    pause
+  )
   goto :setup
 )
 rem a copy that was installed by hand is used as it is
@@ -27,14 +37,23 @@ for %%P in ("py -3" "python" "python3") do (
   if not defined PY %%~P -c "import sys; sys.exit(sys.version_info < (3, 11))" >nul 2>nul && set "PY=%%~P"
 )
 if not defined PY goto :nopython
-set "SRC=https://github.com/Aleks108-heaven/datapipe-prototype/archive/refs/heads/main.zip"
-if exist "%~dp0..\pyproject.toml" set "SRC=%~dp0.."
+rem The libraries come from a list that records the SHA-256 of every file, so a replaced upload is refused. The program itself comes from this
+rem folder when it is a copy of the repository, else from GitHub.
+set "REPO=Aleks108-heaven/datapipe-prototype"
+set "SRC=https://github.com/%REPO%/archive/refs/heads/main.zip"
+set "LOCK=https://raw.githubusercontent.com/%REPO%/main/requirements/runtime.txt"
+if exist "%HERE%..\pyproject.toml" (
+  set "SRC=%HERE%.."
+  set "LOCK=%HERE%..\requirements\runtime.txt"
+)
 echo Setting up datapipe (once, about a minute)...
 if exist "%ENV%" if not exist "%ENV%\pyvenv.cfg" goto :notours
 %PY% -m venv --clear "%ENV%"
 if errorlevel 1 goto :failed
 set "RUN=%ENV%\Scripts\python.exe"
-"%RUN%" -m pip install --disable-pip-version-check --quiet --only-binary duckdb "%SRC%"
+"%RUN%" -m pip install --disable-pip-version-check --quiet --only-binary duckdb --require-hashes -r "%LOCK%"
+if errorlevel 1 goto :failed
+"%RUN%" -m pip install --disable-pip-version-check --quiet --no-deps --no-build-isolation "%SRC%"
 if errorlevel 1 goto :failed
 "%RUN%" -c "%TRY%"
 if errorlevel 1 goto :failed

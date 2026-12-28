@@ -6,20 +6,48 @@ Nothing is guessed: a cell that holds an Excel error (#DIV/0!, #N/A) sets its ro
 """
 import io
 import re
+import time as clock
 import zipfile
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from xml.etree import ElementTree
 
 from .errors import IngestError
 from .ingest import _MEM_CHECK_EVERY, RawTable, _check_memory, binary_kind, check_header, trimmed_warning
 
 MAX_UNPACKED_BYTES = 2 * 1024 ** 3            # an .xlsx is a ZIP file: a tiny one can unpack to terabytes
-MAX_SHARED_TEXT_BYTES = 512 * 1024 ** 2       # the one part that is always held in memory whole
+MAX_WHOLE_BYTES = 512 * 1024 ** 2             # everything except the sheets is read into memory whole (the shared texts above all)
+MAX_TYPES_BYTES = 16 * 1024 ** 2              # the list of parts, read before anything can be checked
+MAX_SHEET_ROWS, MAX_SHEET_COLUMNS = 1_048_576, 16_384          # what Excel itself can hold
+MAX_SHEET_CELLS = 100_000_000                 # counting the empty cells the reader has to make up to the last filled one in each row
+MAX_READ_SECONDS = 600
+_WORKSHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
+TOO_LARGE = "this workbook is too large to read once unpacked; save the sheet as CSV UTF-8 instead (a CSV file can be any size)"
+TOO_SPREAD = ("this sheet claims more rows or cells than a table can have (a few cells very far from the rest do this); delete the empty rows "
+              "and columns, save the workbook, and try again, or save the sheet as CSV UTF-8")
 _FORMULA_TAG = re.compile(rb"<(?:[A-Za-z0-9]+:)?f[ >/]")
 NOT_A_WORKBOOK = "this file ends in .xlsx but is not an Excel workbook (it may be damaged, or another kind of file that was renamed)"
 
 
-def _open_zip(data):
+def _whole_bytes(z):
+    """The size of everything that would be held in memory. Which part is which is decided by the workbook's own list of types, as the reader
+    decides it: a name proves nothing, since the shared texts may be stored in a file of any name. Only a part listed as a worksheet and as
+    nothing else (read piece by piece), and a picture that is not listed at all (never read), are left out."""
+    try:
+        info = z.getinfo("[Content_Types].xml")
+        if info.file_size > MAX_TYPES_BYTES:
+            raise IngestError(TOO_LARGE)
+        listed = {}
+        for el in ElementTree.fromstring(z.read(info)).iter():
+            if el.tag.endswith("}Override"):
+                listed.setdefault(el.get("PartName", "").lstrip("/"), set()).add(el.get("ContentType"))
+    except (KeyError, ElementTree.ParseError, zipfile.BadZipFile, OSError):
+        raise IngestError(NOT_A_WORKBOOK)
+    return sum(i.file_size for i in z.infolist()
+               if listed.get(i.filename) != {_WORKSHEET_TYPE} and not (i.filename.startswith("xl/media/") and i.filename not in listed))
+
+
+def _open_zip(data, max_memory_bytes=None):
     if data[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
         raise IngestError("this workbook is protected with a password, or is an old .xls file; in Excel remove the password or use Save As, Excel Workbook (.xlsx)")
     try:
@@ -29,10 +57,9 @@ def _open_zip(data):
         raise IngestError(kind or NOT_A_WORKBOOK)
     if "xl/workbook.xml" not in z.namelist():
         raise IngestError(NOT_A_WORKBOOK)
-    unpacked = sum(i.file_size for i in z.infolist())
-    shared = sum(i.file_size for i in z.infolist() if i.filename.endswith("sharedStrings.xml"))
-    if unpacked > MAX_UNPACKED_BYTES or shared > MAX_SHARED_TEXT_BYTES:
-        raise IngestError("this workbook is too large to read once unpacked; save the sheet as CSV UTF-8 instead (a CSV file can be any size)")
+    whole = MAX_WHOLE_BYTES if max_memory_bytes is None else min(MAX_WHOLE_BYTES, max_memory_bytes // 8)     # parsed XML takes several times its size
+    if sum(i.file_size for i in z.infolist()) > MAX_UNPACKED_BYTES or _whole_bytes(z) > whole:
+        raise IngestError(TOO_LARGE)
     return z
 
 
@@ -75,7 +102,19 @@ def _load(data, **options):
         raise IngestError(f"this Excel workbook could not be read ({type(exc).__name__}); open it in Excel, save it again, and retry")
 
 
-def _choose_sheet(wb, wanted, warnings):
+def _rows(ws, deadline):
+    """The rows of a sheet, within limits. A file of a few hundred bytes can name row 2,000,000,000, and the reader then makes up every empty
+    row before it, so each row counts, empty or not."""
+    ws.reset_dimensions()                                  # some programs write a wrong size into the file; count the cells that are there
+    cells = 0
+    for n, row in enumerate(ws.iter_rows(), start=1):
+        cells += len(row)
+        if n > MAX_SHEET_ROWS or len(row) > MAX_SHEET_COLUMNS or cells > MAX_SHEET_CELLS or (n % 4096 == 0 and clock.monotonic() > deadline):
+            raise IngestError(TOO_SPREAD)
+        yield row
+
+
+def _choose_sheet(wb, wanted, warnings, deadline):
     if wanted is not None:
         for ws in wb.worksheets:
             if ws.title == wanted:
@@ -84,8 +123,7 @@ def _choose_sheet(wb, wanted, warnings):
     shown = [ws for ws in wb.worksheets if ws.sheet_state == "visible"]
     filled = []
     for ws in shown:
-        ws.reset_dimensions()                              # some programs write a wrong size into the file; count the cells that are there
-        if any(c is not None for row in ws.iter_rows(values_only=True) for c in row):
+        if any(c.value is not None for row in _rows(ws, deadline) for c in row):
             filled.append(ws)
             if len(filled) > 1:
                 break
@@ -97,24 +135,20 @@ def _choose_sheet(wb, wanted, warnings):
     return filled[0]
 
 
-def _rows(ws):
-    ws.reset_dimensions()
-    return ws.iter_rows()
-
-
 def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
-    with _open_zip(data) as z:
+    deadline = clock.monotonic() + MAX_READ_SECONDS
+    with _open_zip(data, max_memory_bytes) as z:
         formulas = _has_formulas(z)
     wb = _load(data, data_only=True)
     twin = None
     try:
         warnings = []
-        ws = _choose_sheet(wb, sheet, warnings)
+        ws = _choose_sheet(wb, sheet, warnings, deadline)
         title = ws.title
         if formulas:                                       # the same sheet with the formulas themselves, to find the ones without a saved result
             twin = _load(data, data_only=False)
-            _refuse_uncalculated(ws, twin[title])
-        return _read(ws, warnings, max_memory_bytes)
+            _refuse_uncalculated(ws, twin[title], deadline)
+        return _read(ws, warnings, max_memory_bytes, deadline)
     except IngestError:
         raise
     except Exception as exc:
@@ -125,9 +159,9 @@ def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
             twin.close()
 
 
-def _refuse_uncalculated(ws, formulas):
+def _refuse_uncalculated(ws, formulas, deadline):
     n, first = 0, None
-    for values, sources in zip(_rows(ws), _rows(formulas)):
+    for values, sources in zip(_rows(ws, deadline), _rows(formulas, deadline)):
         for i, cell in enumerate(sources):
             if cell.data_type == "f" and (i >= len(values) or values[i].value is None):
                 n += 1
@@ -137,10 +171,10 @@ def _refuse_uncalculated(ws, formulas):
                           "open the workbook in Excel, save it, and try again")
 
 
-def _read(ws, warnings, max_memory_bytes):
+def _read(ws, warnings, max_memory_bytes, deadline):
     header, width, trimmed = None, 0, 0
     rows, numbers, issues, n = [], [], [], 0
-    for cells in _rows(ws):
+    for cells in _rows(ws, deadline):
         values = [_value(c.value) for c in cells]
         while values and (values[-1] is None or values[-1] == ""):
             values.pop()
@@ -181,10 +215,11 @@ def read_header(path):
     """Only the column names, for the check that a schema fits the file."""
     with open(path, "rb") as fh:
         data = fh.read()
+    deadline = clock.monotonic() + MAX_READ_SECONDS
     _open_zip(data).close()
     wb = _load(data, data_only=True)
     try:
-        for cells in _rows(_choose_sheet(wb, None, [])):
+        for cells in _rows(_choose_sheet(wb, None, [], deadline), deadline):
             names = ["" if c.value is None else str(_value(c.value)).strip() for c in cells]
             if any(names):
                 while names and not names[-1]:
