@@ -24,6 +24,9 @@ MAX_VARIABLES = 32_767                # also: no more dictionary entries than th
 MAX_LABELS = 500                      # value labels kept per column
 MAX_LABEL_CHARS = 255
 MAX_NAMED = 10                        # columns named in a warning
+MAX_LABEL_ASSIGNMENTS = 500_000       # value labels times the columns they are given to: a small file may not ask for billions
+MAX_BLOCK_BYTES = 16 * 1024 ** 2      # one compressed block of a .zsav (SPSS writes about 4 MB)
+MAX_PADDING = 1_000_000               # "nothing here" codes in a compressed file: real ones only pad its end
 
 DAMAGED = "this file ends in .sav but cannot be read as an SPSS data file (it may be damaged, or another kind of file that was renamed)"
 TOO_LARGE = "this SPSS file is too large to read once unpacked; save it from SPSS as CSV UTF-8 instead (a CSV file can be any size)"
@@ -69,7 +72,7 @@ class _Variable:
 
 def _dictionary(cursor):
     """(variables in file order, {dictionary position: variable}, extension records)."""
-    variables, at_position, extensions, position = [], {}, {}, 0
+    variables, at_position, extensions, position, given = [], {}, {}, 0, 0
     while True:
         record = cursor.int32()
         if record == 2:
@@ -102,10 +105,14 @@ def _dictionary(cursor):
                 labels.append((value, cursor.take((length + 8) // 8 * 8 - 1)[:length]))
             if cursor.int32() != 4:
                 raise IngestError(DAMAGED)
-            for index in cursor.ints(_count(cursor, 4)):
+            labels = labels[:MAX_LABELS]
+            for index in set(cursor.ints(_count(cursor, 4))):
                 variable = at_position.get(index)
                 if variable is not None:
-                    for value, label in labels[:MAX_LABELS]:
+                    given += len(labels)
+                    if given > MAX_LABEL_ASSIGNMENTS:
+                        raise IngestError(TOO_LARGE)
+                    for value, label in labels:
                         key = value[:variable.width].rstrip(b" ") if variable.is_text else struct.unpack(cursor.order + "d", value)[0]
                         variable.values[key] = label
         elif record == 6:
@@ -204,14 +211,14 @@ def _long_labels(variables, extensions, order, encoding):
 class _Elements:
     """The data part as 8-byte elements: a float for a stored number, None for "system missing", bytes otherwise. Three ways of storing."""
 
-    def __init__(self, cursor, compression, bias):
+    def __init__(self, cursor, compression, bias, unpack_limit):
         self.order, self.compression, self.bias = cursor.order, compression, bias
         if compression == 2:
-            self.blocks = _zlib_blocks(cursor)
+            self.blocks = _zlib_blocks(cursor, unpack_limit)
         else:
             self.blocks = iter([cursor.data[cursor.at:]])
         self.buffer, self.at, self.codes, self.unpacked = b"", 0, [], 0
-        self.ended = False
+        self.ended, self.padding = False, 0
 
     def _eight(self):
         while len(self.buffer) - self.at < 8:
@@ -240,6 +247,9 @@ class _Elements:
                 self.codes = list(reversed(piece))
             code = self.codes.pop()
             if code == 0:
+                self.padding += 1
+                if self.padding > MAX_PADDING:
+                    raise IngestError(DAMAGED)
                 continue
             if code == 252:
                 self.ended = True
@@ -263,7 +273,7 @@ class _Elements:
 _END = object()
 
 
-def _zlib_blocks(cursor):
+def _zlib_blocks(cursor, limit):
     """The .zsav data: zlib blocks listed in a table at the end of the file. Each is unpacked to no more than the table says."""
     data, order = cursor.data, cursor.order
     header = struct.unpack(order + "3q", cursor.take(24))
@@ -276,7 +286,7 @@ def _zlib_blocks(cursor):
     if n < 0 or n * 24 > len(data) - trailer.at:
         raise IngestError(DAMAGED)
     blocks = [struct.unpack(order + "2q2i", trailer.take(24)) for _ in range(n)]
-    if sum(max(0, b[2]) for b in blocks) > MAX_UNPACKED_BYTES:
+    if any(b[2] > MAX_BLOCK_BYTES for b in blocks) or sum(max(0, b[2]) for b in blocks) > limit:
         raise IngestError(TOO_LARGE)
 
     def unpack():
@@ -398,7 +408,8 @@ def _parse(data, max_memory_bytes):
         lowest = math.nextafter(sysmis, 0)
     missing = [_missing_test(v, cursor.order, lowest) for v in variables]
 
-    elements = _Elements(cursor, compression, bias)
+    unpack_limit = MAX_UNPACKED_BYTES if max_memory_bytes is None else min(MAX_UNPACKED_BYTES, max(256 * 1024 ** 2, max_memory_bytes))
+    elements = _Elements(cursor, compression, bias, unpack_limit)
     rows, numbers, issues = [], [], []
     declared_missing = [0] * width
     text_held, unpacked, n = 0, 0, 0

@@ -6,7 +6,7 @@ from decimal import Decimal
 import pytest
 
 from datapipe import sav as reader
-from datapipe.errors import IngestError
+from datapipe.errors import AnalysisError, IngestError
 from datapipe.ingest import read_source
 from datapipe.pipeline import run_pipeline
 from datapipe.sav import parse_sav, read_header
@@ -149,9 +149,34 @@ def test_from_an_spss_file_to_a_weighted_table_with_its_labels(tmp_path):
         {"name": "sex", "type": "integer"}, {"name": "phone", "type": "string", "pii": True}, {"name": "w", "type": "decimal"}]}), encoding="utf-8")
     res = run_pipeline(tmp_path / "s.sav", workdir=tmp_path / "w", policy_name="business", schema_path=tmp_path / "s.json", actor="a")
     doc = json.loads((res.run_dir / "result.json").read_text(encoding="utf-8"))
-    assert doc["weight_column"] == "w" and doc["labels"] == {"sex": {"label": "Стать", "values": {"1": "Чоловік", "2": "Жінка"}}}
+    survey = doc["results"]["survey"]
+    assert survey["weight_column"] == "w" and survey["labels"] == {"sex": {"label": "Стать", "values": {"1": "Чоловік", "2": "Жінка"}}}
     assert "Телефон" not in json.dumps(doc, ensure_ascii=False)                # nothing is kept about a personal column
     table = make_table(res.run_dir, doc, "frequencies", column="sex", weight="w")
     assert table["subtitle"] == "Стать"
+    survey["labels"]["sex"]["values"]["1"] = "Жінка"                          # changed after the run
+    with pytest.raises(AnalysisError, match="changed after it"):
+        make_table(res.run_dir, doc, "frequencies", column="sex")
     assert [[c["t"] if isinstance(c, dict) else c for c in row] for row in table["rows"]][:2] == [["Чоловік", "3.5", "2", "77.8", "77.8", "77.8"],
                                                                                                ["Жінка", "1", "1", "22.2", "22.2", "100.0"]]
+
+
+def test_a_small_file_cannot_ask_for_billions_of_labels(monkeypatch):
+    monkeypatch.setattr(reader, "MAX_LABEL_ASSIGNMENTS", 5)
+    labels = {i: str(i) for i in range(3)}
+    with pytest.raises(IngestError, match="too large"):
+        parse_sav(sav([Var("a", values=labels), Var("b", values=labels)], [[1, 2]]))
+
+
+def test_compressed_data_is_bounded(monkeypatch):
+    data = sav([Var("n")], [[1.5]] * 1000, compression=2)
+    monkeypatch.setattr(reader, "MAX_BLOCK_BYTES", 100)
+    with pytest.raises(IngestError, match="too large"):
+        parse_sav(data)
+    monkeypatch.undo()
+    monkeypatch.setattr(reader, "MAX_PADDING", 100)
+    plain = sav([Var("n")], [[1.5]], compression=1)
+    padded = plain.replace(bytes([253]) + bytes(7), bytes(800) + bytes([253]) + bytes(7))
+    assert padded != plain
+    with pytest.raises(IngestError):
+        parse_sav(padded)

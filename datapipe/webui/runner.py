@@ -30,7 +30,7 @@ from ..mapping import propose_mapping
 from ..pipeline import RUN_ID_RE, STREAM_AUTO_BYTES, _formula_risk, run_pipeline, signoff
 from ..policy import POLICIES, get_policy
 from ..schema import draft_schema, load_schema, schema_from_dict
-from .. import deck
+from .. import deck, savout
 from ..tables import column_kinds, make_table
 from . import filedialog, workbook
 from .service import ApiError
@@ -301,13 +301,14 @@ class RunService:
                              "total_rows": len(m["rows"])}
         recon = (doc.get("results") or {}).get("reconciliation") or {}
         files = [n for n in DOWNLOADS if (run / n).is_file()]
+        survey = (doc.get("results") or {}).get("survey") or {}
         return {"run_id": run_id, "status": doc.get("status"), "reasons": doc.get("reasons") or [],
                 "warnings": doc.get("warnings") or [], "counts": doc.get("counts"), "source": (doc.get("source") or {}).get("name"),
                 "policy": (doc.get("policy") or {}).get("name"), "actor": doc.get("actor"),
                 "outputs": doc.get("outputs"), "metrics": metrics, "results_sha256": doc.get("results_sha256"),
                 "reconciliation": {"checks": recon.get("checks"), "mismatches": len(recon.get("mismatches") or [])},
-                "files": files, "excel": workbook.possible(run), "folder": str(run), "signoff": self._signoff_of(run), "profile": (doc.get("results") or {}).get("profile"),
-                "weight_column": doc.get("weight_column"), "labels": {k: v.get("label") for k, v in (doc.get("labels") or {}).items() if v.get("label")},
+                "files": files, "excel": workbook.possible(run), "sav": savout.possible(run), "folder": str(run), "signoff": self._signoff_of(run), "profile": (doc.get("results") or {}).get("profile"),
+                "weight_column": survey.get("weight_column"), "labels": {k: v.get("label") for k, v in (survey.get("labels") or {}).items() if v.get("label")},
                 "designs": [{"id": self._id_of(p), "name": p.name} for p in self._designs()],
                 "kinds": column_kinds(doc) if (doc.get("outputs") or {}).get("clean_csv") and (run / "clean.csv").is_file() else {}}
 
@@ -391,7 +392,7 @@ class RunService:
         """The file name a download is offered under (it goes into a response header). It is built only from names this app holds: the run's
         folder name as the file system lists it, and either the fixed table of downloadable files or the metric names that run recorded. The
         text of the request is only ever used to FIND one of those, never copied into the name, so no request can put its own characters there.
-        kind: "file" (a name from DOWNLOADS), "metric" (one metric as CSV), "zip" (all metrics) or "excel" (the whole result as a workbook)."""
+        kind: "file" (a name from DOWNLOADS), "metric" (one metric as CSV), "zip" (all metrics) or "excel" (the whole result as a workbook) or "sav" (the cleaned data for SPSS)."""
         runs = self._runs_dir()
         run = next((entry.name for entry in (runs.iterdir() if runs.is_dir() else ())
                     if RUN_ID_RE.match(entry.name) and entry.name == run_id and entry.is_dir() and not entry.is_symlink()), None)
@@ -399,6 +400,8 @@ class RunService:
             raise ApiError(404, "run not found")
         if kind == "zip":
             return f"{run}-metrics.zip"
+        if kind == "sav":
+            return f"{run}-clean.sav"
         if kind == "excel":
             return f"{run}-result.xlsx"
         if kind == "file":
@@ -455,6 +458,17 @@ class RunService:
             for name, metric in metrics.items():
                 z.writestr(f"{re.sub(r'[^A-Za-z0-9_-]+', '_', name)[:80]}.csv", self._csv_bytes(metric))
         return out.getvalue()
+
+    def sav(self, run_id):
+        """The cleaned data as an SPSS file (datapipe/savout.py), made when it is asked for."""
+        if not RUN_ID_RE.match(run_id or "") or not (self._runs_dir() / run_id / "result.json").is_file():
+            raise ApiError(404, "run not found")
+        try:
+            return savout.build(self._runs_dir() / run_id)
+        except DataPipeError as exc:
+            raise ApiError(409, str(exc)[:300])
+        except (OSError, ValueError, csv.Error):
+            raise ApiError(409, "the SPSS file could not be made from this run")
 
     def excel(self, run_id):
         if not RUN_ID_RE.match(run_id or ""):

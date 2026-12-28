@@ -158,3 +158,62 @@ def test_the_page_gets_the_presentation_only_with_its_key_and_token(tmp_path, wr
     finally:
         server.shutdown()
         server.server_close()
+
+
+def design_with(*boxes, height=4):
+    from pptx.util import Inches
+    own = pptx.Presentation()
+    for text in boxes:
+        slide = own.slides.add_slide(own.slide_layouts[6])
+        frame = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(8), Inches(height)).text_frame
+        parts = text.split("|")                                     # PowerPoint often splits a tag between runs
+        frame.paragraphs[0].add_run().text = parts[0]
+        for part in parts[1:]:
+            frame.paragraphs[0].add_run().text = part
+    buffer = io.BytesIO()
+    own.save(buffer)
+    return buffer.getvalue()
+
+
+def test_tags_in_an_own_design_are_filled_where_they_stand(made):
+    run, doc = made
+    template = design_with("Файл {{fi|le}}: {{valid}} з {{rows}}, відкладено {{ set_aside }}", "{{table frequencies:score}}",
+                           "{{chart groups:trap:score weight=w}}")
+    prs = presentation(deck.from_run(run, doc, [], language="uk", template=template))
+    assert len(prs.slides) == 3
+    assert prs.slides[0].shapes[0].text_frame.text == "Файл t.csv: 60 з 60, відкладено 0"
+    table = next(s for s in prs.slides[1].shapes if s.has_table)
+    assert table.table.cell(0, 0).text == "Значення" and table.left == 914400 and table.top == 914400
+    assert any(s.has_chart for s in prs.slides[2].shapes)
+    assert "{{" not in "\n".join(texts(prs))
+    inside_the_slide(prs)
+
+
+@pytest.mark.parametrize("box,said", [("{{table nothing}}", "unknown kind"), ("{{total}}", "not known"), ("see {{table describe}}", "not alone"),
+                                      ("{{table crosstab:score:id}}", "crosstab|values|columns|fit")])
+def test_a_tag_that_cannot_be_filled_stops_with_words(made, box, said):
+    run, doc = made
+    with pytest.raises(DataPipeError, match=said):
+        deck.from_run(run, doc, [], template=design_with(box))
+
+
+def test_a_table_that_does_not_fit_is_not_cut(made):
+    run, doc = made
+    with pytest.raises(DataPipeError, match="does not fit"):
+        deck.from_run(run, doc, [], template=design_with("{{table frequencies:id}}"))
+
+
+def test_a_design_with_tags_still_says_that_nobody_has_signed(made):
+    run, doc = made
+    unsigned = {**doc, "status": "PENDING_SIGNOFF"}
+    prs = presentation(deck.from_run(run, unsigned, [], language="uk", template=design_with("{{table frequencies:score}}", "{{rows}}")))
+    for slide in prs.slides:
+        assert any(s.has_text_frame and s.text_frame.text == "ЩЕ НЕ ПІДПИСАНО другою особою" for s in slide.shapes)
+
+
+def test_a_file_name_that_looks_like_a_tag_stays_a_text(made):
+    run, doc = made
+    odd = {**doc, "source": {"name": "{{table describe}}"}}
+    prs = presentation(deck.from_run(run, odd, [], template=design_with("{{file}}", "Звіт: {{file}}")))
+    assert [s.text_frame.text for slide in prs.slides for s in slide.shapes] == ["{{table describe}}", "Звіт: {{table describe}}"]
+    assert not any(s.has_table for slide in prs.slides for s in slide.shapes)

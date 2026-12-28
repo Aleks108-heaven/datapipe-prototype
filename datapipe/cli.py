@@ -117,13 +117,18 @@ def build_parser():
 
     d = sub.add_parser("deck", help="make a PowerPoint presentation from the tables of a finished run (PowerPoint is not needed)")
     d.add_argument("run_id")
-    d.add_argument("--table", action="append", required=True, metavar="KIND[:COLUMN[:OTHER]]",
+    d.add_argument("--table", action="append", metavar="KIND[:COLUMN[:OTHER]]",
                    help="repeat for each table: frequencies:region, describe, crosstab:region:channel, groups:region:amount "
                         "(group by region, compare amount), months:date or months:date:amount, correlation")
     d.add_argument("--weight", help="column of weights to weight every table with")
-    d.add_argument("--design", help="your own .pptx whose design to use (its slides are kept in front)")
+    d.add_argument("--design", help="your own .pptx whose design to use; its slides are kept, and tags in them such as "
+                                     "{{table frequencies:region}} are filled in")
     d.add_argument("--language", choices=["en", "uk"], default="en")
     d.add_argument("-o", "--out", help="file to write (default: <run_id>.pptx in the run's folder)")
+
+    sv = sub.add_parser("sav", help="write the cleaned data of a finished run as an SPSS file")
+    sv.add_argument("run_id")
+    sv.add_argument("-o", "--out", help="file to write (default: <run_id>.sav in the run's folder)")
 
     sub.add_parser("verify-audit", help="check the audit log hash chain")
     sub.add_parser("policies", help="show the policy tiers")
@@ -167,6 +172,8 @@ def main(argv=None):
             return 0
         if args.cmd == "deck":
             return _cmd_deck(args)
+        if args.cmd == "sav":
+            return _cmd_sav(args)
         if args.cmd in ("review", "app"):
             return _cmd_review(args)
         if args.cmd == "map":
@@ -219,22 +226,24 @@ def _cmd_deck(args):
     if not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}", args.run_id) or not (run / "result.json").is_file():
         print("error: there is no such run in this work folder", file=sys.stderr)
         return 1
-    specs = []
-    for text in args.table:
-        kind, *names = text.split(":", 2)
-        spec = {"kind": kind, "weight": args.weight}
-        if kind == "groups" and len(names) == 2:
-            spec.update(column=names[0], value=names[1])
-        elif kind == "months":
-            spec.update(column=names[0] if names else None, value=names[1] if len(names) > 1 else None)
-        else:
-            spec.update(column=names[0] if names else None, by=names[1] if len(names) > 1 else None)
-        specs.append(spec)
+    specs = [deck.parse_spec(text, args.weight) for text in args.table or []]
     doc = json.loads((run / "result.json").read_text(encoding="utf-8"))
     design = Path(args.design).read_bytes() if args.design else None
     out = Path(args.out) if args.out else run / f"{args.run_id}.pptx"
     out.write_bytes(deck.from_run(run, doc, specs, language=args.language, template=design))
     print(f"presentation: {out}")
+    return 0
+
+
+def _cmd_sav(args):
+    from . import savout
+    run = Path(args.workdir) / "runs" / args.run_id
+    if not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}", args.run_id) or not (run / "result.json").is_file():
+        print("error: there is no such run in this work folder", file=sys.stderr)
+        return 1
+    out = Path(args.out) if args.out else run / f"{args.run_id}.sav"
+    out.write_bytes(savout.build(run))
+    print(f"SPSS file: {out}")
     return 0
 
 

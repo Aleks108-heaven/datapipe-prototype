@@ -32,6 +32,7 @@ _ROUTE_ONE = re.compile(rf"^/api/proposals/({_ID})\Z")
 _ROUTE_ACT = re.compile(rf"^/api/proposals/({_ID})/(approve|reject|check)\Z")
 _ROUTE_DOWNLOAD = re.compile(r"^/api/run/download/([0-9]{8}T[0-9]{6}Z-[0-9a-f]{6})/([a-z_.]+)\Z")
 _ROUTE_EXCEL = re.compile(r"^/api/run/excel/([0-9]{8}T[0-9]{6}Z-[0-9a-f]{6})\.xlsx\Z")
+_ROUTE_SAV = re.compile(r"^/api/run/sav/([0-9]{8}T[0-9]{6}Z-[0-9a-f]{6})\.sav\Z")
 _ROUTE_METRIC = re.compile(r"^/api/run/metrics/([0-9]{8}T[0-9]{6}Z-[0-9a-f]{6})/(?:([A-Za-z0-9_-]{1,80})\.csv|(all)\.zip)\Z")
 
 
@@ -190,6 +191,10 @@ class Handler(BaseHTTPRequestHandler):
         if m:
             return self._send(200, runner.excel(m.group(1)), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                               {"Content-Disposition": f'attachment; filename="{runner.download_name(m.group(1), "excel")}"'})
+        m = _ROUTE_SAV.match(url.path)
+        if m:
+            return self._send(200, runner.sav(m.group(1)), "application/x-spss-sav",
+                              {"Content-Disposition": f'attachment; filename="{runner.download_name(m.group(1), "sav")}"'})
         m = _ROUTE_DOWNLOAD.match(url.path)
         if m:
             path, ctype = runner.download_path(m.group(1), m.group(2))

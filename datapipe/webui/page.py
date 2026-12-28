@@ -1527,7 +1527,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     var design = select('deck-design', [['', t('Standard design')]].concat((r.designs || []).map(function (d) { return [d.id, show(d.name)]; })));
     var deckGo = h('button', { type: 'button', class: 'primary', id: 'deck-go', text: t('Download the presentation (.pptx)') });
     var deckBox = h('div', { id: 'deck-box' }, h('h4', { text: t('PowerPoint presentation') }),
-      h('p', { class: 'small muted', text: t('Make a table above and add it. The presentation gets real tables and charts you can edit. For your own design, put a .pptx file into the data folder.') }),
+      h('p', { class: 'small muted', text: t('Make a table above and add it. The presentation gets real tables and charts you can edit. For your own design, put a .pptx file into the data folder; tags in it such as {0} are filled in.', '{{table frequencies:column}}') }),
       deckList, h('div', { class: 'runfields' }, field(t('Design'), design)), h('div', { class: 'btns' }, deckGo), deckMsg, deckErr);
     function drawDeck() {
       clear(deckList); deckErr.textContent = '';
@@ -1536,7 +1536,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
           picks.splice(at, 1); deckMsg.textContent = ''; drawDeck();
         } })));
       });
-      deckGo.disabled = !picks.length;
+      deckGo.disabled = !picks.length && !design.value;            // a design with tags needs no table picked here
     }
     deckGo.addEventListener('click', function () {
       deckGo.disabled = true; deckErr.textContent = ''; deckMsg.textContent = t('Making the presentation…');
@@ -1549,8 +1549,9 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
         deckMsg.textContent = t('The presentation was saved to your Downloads folder: {0}', made.name);
       }).catch(function (e) { deckMsg.textContent = ''; deckErr.textContent = e.message; })
-        .then(function () { deckGo.disabled = !picks.length; });
+        .then(function () { deckGo.disabled = !picks.length && !design.value; });
     });
+    design.addEventListener('change', drawDeck);
     drawDeck();
     make.addEventListener('click', function () {
       var body = { run: r.run_id, kind: kind.value };
@@ -1639,6 +1640,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     if (r.files.length && RUN_ID_RE.test(r.run_id)) {
       var links = h('div', { class: 'btns' });
       if (r.excel) links.appendChild(h('a', { class: 'dl main', id: 'dl-excel', href: '/api/run/excel/' + r.run_id + '.xlsx', text: t('Everything in one Excel file (.xlsx)') }));
+      if (r.sav) links.appendChild(h('a', { class: 'dl', id: 'dl-sav', href: '/api/run/sav/' + r.run_id + '.sav', text: t('Cleaned data for SPSS (.sav)') }));
       r.files.forEach(function (n) {
         if (!labels[n]) return;
         links.appendChild(h('a', { class: n === 'clean.csv' && !r.excel ? 'dl main' : 'dl', href: '/api/run/download/' + r.run_id + '/' + n, text: labels[n] }));

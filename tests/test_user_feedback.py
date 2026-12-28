@@ -298,6 +298,14 @@ def test_an_analysts_tables_are_made_on_the_page(app, page):
     page.select_option("#table-column", "answer")
     page.locator("#table-go").click()
     expect(page.locator("#table-result")).to_contain_text("=no")
+    expect(page.locator("#deck-go")).to_be_disabled()                             # nothing picked and the standard design
+    page.locator("#deck-add").click()
+    with page.expect_download() as d:
+        page.locator("#deck-go").click()
+    assert d.value.suggested_filename.endswith(".pptx") and open(d.value.path(), "rb").read(4) == b"PK\x03\x04"
+    with page.expect_download() as d:
+        page.locator("#dl-sav").click()
+    assert d.value.suggested_filename.endswith("-clean.sav") and open(d.value.path(), "rb").read(4) == b"$FL2"
     with page.expect_download() as d:
         page.locator("#table-csv").click()
     text = open(d.value.path(), encoding="utf-8-sig", newline="").read()

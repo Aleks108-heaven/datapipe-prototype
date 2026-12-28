@@ -192,13 +192,12 @@ def run_pipeline(input_path, *, workdir, policy_name, schema_path=None, analysis
             doc["warnings"].append(f"columns not in schema were ignored: {extra}")
 
         # ---- what an SPSS file says about its columns: the questions, the words behind codes, the weights. Never for personal columns.
-        table_read = getattr(backend, "tbl", None)
+        table_read, survey = getattr(backend, "tbl", None), {}
         if table_read is not None and (table_read.labels or table_read.weight):
             shown = [c for c in schema.columns if not c.pii]
             labels = {c.name: table_read.labels[c.src] for c in shown if c.src in table_read.labels}
-            if labels:
-                doc["labels"] = labels
-            doc["weight_column"] = next((c.name for c in shown if c.src == table_read.weight), None)
+            weight = next((c.name for c in shown if c.src == table_read.weight), None)
+            survey = {key: value for key, value in (("labels", labels), ("weight_column", weight)) if value}
 
         # ---- validate
         vr = backend.validate(schema)
@@ -228,6 +227,8 @@ def run_pipeline(input_path, *, workdir, policy_name, schema_path=None, analysis
         spec = load_analysis(analysis_path) if analysis_path else AnalysisSpec(metrics=[])
         results, recon = backend.analyze(schema, spec)
         results["reconciliation"] = recon
+        if survey:
+            results["survey"] = survey                    # inside the hashed results: what a second person signs covers them
         doc["results"] = results
         doc["results_sha256"] = sha256_of(results)
         audit.append("analysis_done", run_id, {"metrics": [m.name for m in spec.metrics],
