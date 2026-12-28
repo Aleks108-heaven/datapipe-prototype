@@ -65,3 +65,13 @@ def test_a_small_table_cannot_ask_for_a_huge_file(write, tmp_path, monkeypatch):
     monkeypatch.setattr(savout, "MAX_OUTPUT_BYTES", 100_000)                   # the data itself is 3 kB; the padding is 125 kB
     with pytest.raises(DataPipeError, match="too large"):
         build(run)
+
+
+def test_the_limit_holds_for_what_is_written_not_only_for_the_estimate(write, tmp_path, monkeypatch):
+    from datapipe import savout
+    names = [f"c{i}" for i in range(200)]
+    run = made(write, tmp_path, [{"name": n, "type": "string"} for n in names], ",".join(names) + "\n" + ",".join("a" for _ in names) + "\n")
+    assert len(build(run)) > 8_000
+    monkeypatch.setattr(savout, "MAX_OUTPUT_BYTES", 5_000)                     # the values are estimated below this, the file with its columns is not
+    with pytest.raises(DataPipeError, match="too large"):
+        build(run)
