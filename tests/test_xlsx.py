@@ -14,6 +14,7 @@ from conftest import CLEAN_CSV, EX
 from datapipe.errors import IngestError
 from datapipe.ingest import read_source
 from datapipe.webui import workbook
+from datapipe.xlsx import NOT_IN_XML
 
 BIG = 10 ** 8
 
@@ -136,6 +137,21 @@ def test_the_result_workbook_never_holds_a_formula_or_a_rounded_number(tmp_path)
     ws = openpyxl.load_workbook(io.BytesIO(workbook.build(tmp_path)))["Cleaned data"]
     assert [ws["A2"].value, ws["A2"].data_type] == ["00123", "s"] and ws["B2"].value == "12345678901234567.89"       # more digits than Excel keeps: left as text
     assert ws["A3"].data_type == "s" and ws["B3"].value == 5 and ws["A4"].value == "ab" and ws["B4"].value is None
+
+
+@pytest.mark.parametrize("code", [0x07, 0x1F, 0xFFFE, 0xFFFF])
+def test_a_character_no_excel_file_can_hold_does_not_stop_the_result_workbook(write, run, code):
+    path = write("rare.csv", f"order_id,customer_email,region,amount,order_date,paid\n1,a{chr(code)}nn@example.com,EU,10.50,2026-01-05,true\n2,b@example.com,EU,1.00,2026-01-05,true\n")
+    res = run(path, policy="low")
+    wb = openpyxl.load_workbook(io.BytesIO(workbook.build(res.run_dir)))
+    text = [c.value for ws in wb for row in ws.iter_rows() for c in row if isinstance(c.value, str)]
+    assert any("ann@example.com" in t for t in text) and not any(chr(code) in t for t in text)
+    assert chr(code) in "".join((res.run_dir / n).read_text(encoding="utf-8") for n in ("clean.csv", "quarantine.csv") if (res.run_dir / n).is_file())
+
+
+def test_the_workbook_leaves_out_exactly_the_characters_xml_forbids():
+    allowed = {9, 10, 13, *range(0x20, 0xD800), *range(0xE000, 0xFFFE), *range(0x10000, 0x110000)}
+    assert {c for c in range(0x110000) if not NOT_IN_XML.match(chr(c))} == allowed
 
 
 def rewrite(path, out, change):

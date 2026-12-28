@@ -59,7 +59,7 @@ def generate(out, *, mb=None, rows=None, bad_percent=0.5, seed=1):
     rnd = random.Random(seed)
     target = int(mb * 1024 * 1024) if mb else None
     written, i = len(HEADER.encode()), 0
-    with open(out, "w", encoding="utf-8", newline="") as fh:
+    with open(out, "x", encoding="utf-8", newline="") as fh:       # "x": never over a file that is already there
         fh.write(HEADER)
         buf = []
         while (written < target) if target else (i < rows):

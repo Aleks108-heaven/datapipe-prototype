@@ -77,7 +77,7 @@ def build_parser():
     m.add_argument("--min-confidence", type=float, default=0.8)
     m.add_argument("--format", choices=FORMATS)
     m.add_argument("--table")
-    m.add_argument("--out", help="where to write the proposal (default: <workdir>/mappings/)")
+    m.add_argument("--out", help="where to write the proposal (default: <workdir>/mappings/); an existing file is not replaced")
     m.add_argument("--dry-run", action="store_true", help="print exactly what would be sent to the LLM, send nothing")
     m.add_argument("--actor")
 
@@ -85,7 +85,7 @@ def build_parser():
     a.add_argument("proposal")
     a.add_argument("--reviewer", required=True)
     a.add_argument("--accept-review", action="store_true", help="also include items marked needs_review")
-    a.add_argument("--out", required=True, help="where to write the mapped schema")
+    a.add_argument("--out", required=True, help="where to write the mapped schema; an existing file is not replaced")
 
     rv = sub.add_parser("review", help="start the local web UI for reviewing mapping proposals")
     rv.add_argument("--port", type=int, default=8765, help="port on 127.0.0.1 (0 = pick a free one)")
@@ -97,7 +97,7 @@ def build_parser():
     rv.add_argument("--verbose", action="store_true")
 
     sm = sub.add_parser("sample", help="write a FAKE buyers file (with a few deliberate errors) to try datapipe without real data")
-    sm.add_argument("out")
+    sm.add_argument("out", help="file to write; an existing file is not replaced")
     size = sm.add_mutually_exclusive_group()
     size.add_argument("--mb", type=float, help="approximate size in MB (default 5)")
     size.add_argument("--rows", type=int)
@@ -124,11 +124,11 @@ def build_parser():
     d.add_argument("--design", help="your own .pptx whose design to use; its slides are kept, and tags in them such as "
                                      "{{table frequencies:region}} are filled in")
     d.add_argument("--language", choices=["en", "uk"], default="en")
-    d.add_argument("-o", "--out", help="file to write (default: <run_id>.pptx in the run's folder)")
+    d.add_argument("-o", "--out", help="file to write (default: <run_id>.pptx in the run's folder); an existing file is not replaced")
 
     sv = sub.add_parser("sav", help="write the cleaned data of a finished run as an SPSS file")
     sv.add_argument("run_id")
-    sv.add_argument("-o", "--out", help="file to write (default: <run_id>.sav in the run's folder)")
+    sv.add_argument("-o", "--out", help="file to write (default: <run_id>.sav in the run's folder); an existing file is not replaced")
 
     fm = sub.add_parser("form", help="write an empty Excel form for a schema, to be filled in and checked afterwards")
     fm.add_argument("schema")
@@ -172,7 +172,7 @@ def main(argv=None):
             return 0
         if args.cmd == "sample":
             from .sample import generate
-            n, size = generate(args.out, mb=None if args.rows else (args.mb or 5), rows=args.rows, bad_percent=args.bad_percent, seed=args.seed)
+            n, size = generate(_new_file(args.out), mb=None if args.rows else (args.mb or 5), rows=args.rows, bad_percent=args.bad_percent, seed=args.seed)
             print(f"wrote {n:,} rows, {size / 1024 ** 2:.1f} MB of fake data -> {args.out}")
             return 0
         if args.cmd == "deck":
@@ -230,6 +230,16 @@ def main(argv=None):
         return 1
 
 
+def _new_file(name):
+    """The place for a result under a name the person gave. A file that is already there may be their own data: it is never replaced."""
+    out = Path(name)
+    if out.is_dir():
+        raise DataPipeError(f"{out} is a folder; give the name of the file to write")
+    if out.exists():
+        raise DataPipeError(f"{out} already exists and is not replaced; give another name")
+    return out
+
+
 def _cmd_deck(args):
     from . import deck
     run = Path(args.workdir) / "runs" / args.run_id
@@ -239,7 +249,7 @@ def _cmd_deck(args):
     specs = [deck.parse_spec(text, args.weight) for text in args.table or []]
     doc = json.loads((run / "result.json").read_text(encoding="utf-8"))
     design = Path(args.design).read_bytes() if args.design else None
-    out = Path(args.out) if args.out else run / f"{args.run_id}.pptx"
+    out = _new_file(args.out) if args.out else run / f"{args.run_id}.pptx"
     out.write_bytes(deck.from_run(run, doc, specs, language=args.language, template=design))
     print(f"presentation: {out}")
     return 0
@@ -251,7 +261,7 @@ def _cmd_sav(args):
     if not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}", args.run_id) or not (run / "result.json").is_file():
         print("error: there is no such run in this work folder", file=sys.stderr)
         return 1
-    out = Path(args.out) if args.out else run / f"{args.run_id}.sav"
+    out = _new_file(args.out) if args.out else run / f"{args.run_id}.sav"
     out.write_bytes(savout.build(run))
     print(f"SPSS file: {out}")
     return 0
@@ -260,16 +270,14 @@ def _cmd_sav(args):
 def _cmd_form(args):
     from . import formout
     from .schema import load_schema
-    out = Path(args.out) if args.out else Path(f"{Path(args.schema).stem}-form.xlsx")
-    if out.exists():                                        # it may be a form somebody has already filled in
-        print(f"error: {out} already exists; give another name with -o", file=sys.stderr)
-        return 1
+    out = _new_file(args.out or f"{Path(args.schema).stem}-form.xlsx")         # it may be a form somebody has already filled in
     out.write_bytes(formout.build(load_schema(args.schema), language=args.language))
     print(f"form: {out}")
     return 0
 
 
 def _cmd_map(args):
+    chosen = _new_file(args.out) if args.out and not args.dry_run else None     # before anything is sent to a model or logged
     policy = get_policy(args.policy)
     target = load_schema(args.schema)
     tbl = read_source(args.input, max_bytes=policy.max_file_bytes, fmt=args.format, table=args.table,
@@ -296,7 +304,7 @@ def _cmd_map(args):
     proposal = propose_mapping(tbl, target, provider, policy, input_name=Path(args.input).name,
                                actor=args.actor, audit=audit, min_confidence=args.min_confidence,
                                read_options=read_options)
-    out = Path(args.out) if args.out else Path(args.workdir) / "mappings" / f"mapping-{proposal['proposal_sha256'][:10]}.json"
+    out = chosen or Path(args.workdir) / "mappings" / f"mapping-{proposal['proposal_sha256'][:10]}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(proposal, indent=2) + "\n", encoding="utf-8")
     print(f"proposal: {out}   provider={provider.name} egress={mode}")
@@ -320,9 +328,7 @@ def _cmd_approve(args):
         proposal = None
     if not isinstance(proposal, dict):
         raise DataPipeError("that file is not a mapping proposal (datapipe map writes one)")
-    out = Path(args.out)
-    if out.is_dir():
-        raise DataPipeError(f"{out} is a folder; give the name of the file to write")
+    out = _new_file(args.out)
     # a proposal is decided once, so the place for the schema is tried before the decision goes into the audit log
     tmp = out.with_name(f"{out.name}.{os.getpid()}.tmp")
     try:

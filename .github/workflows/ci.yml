@@ -27,10 +27,10 @@ jobs:
     strategy:
       fail-fast: false
       # Every system on the main Python (3.15: what a laptop installs today and what the standalone program is built with), the one before it
-      # (3.14) and the oldest supported one (3.11). (3.10 ended on 2026-10-01.) The repository is public, so GitHub-hosted runners cost nothing; on a private repository
-      # a macOS minute counts 10 times and a Windows minute 2 times, and this would need trimming again.
+      # (3.14) and the oldest supported one (3.11). (3.10 ended on 2026-10-01.) macOS, the dearest and the slowest to get a runner, is tested
+      # only when somebody starts this workflow by hand (Actions > tests > Run workflow): do that before a release.
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
         python: ["3.11", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
