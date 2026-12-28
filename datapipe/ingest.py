@@ -2,9 +2,11 @@
 
 'row' numbers are 1-based data-record indexes (header excluded, blank lines skipped).
 """
+import codecs
 import csv
 import hashlib
 import io
+import itertools
 import json
 import re
 import sqlite3
@@ -94,7 +96,7 @@ def read_source(path, *, max_bytes, fmt=None, encoding=None, delimiter=None,
     if kind:
         raise IngestError(kind)
     if has_nul:
-        raise IngestError(NUL_MESSAGE)
+        raise IngestError(nul_message([data]))
     text = _decode(data, encoding)
     fmt = fmt or detect_format(path, text)
     if fmt == "csv":
@@ -167,8 +169,46 @@ def binary_kind(head, has_nul):
 def _decode(data, encoding):
     try:
         return data.decode(encoding) if encoding else data.decode("utf-8-sig")
-    except (UnicodeDecodeError, LookupError):
+    except UnicodeDecodeError:
+        raise IngestError(encoding_message([data], encoding))
+    except LookupError:
         raise IngestError(ENCODING_MESSAGE)
+
+
+# Where in the file: the line number, counted the same way for a file read whole (one chunk) and one read in pieces. Never the content.
+def _breaks(part, after_cr):
+    """Line ends in part (bytes or text); after_cr: what came before ended in a carriage return, which a leading line feed belongs to."""
+    cr, lf = ("\r", "\n") if isinstance(part, str) else (b"\r", b"\n")
+    return part.count(lf) + part.count(cr) - part.count(cr + lf) - int(after_cr and part.startswith(lf))
+
+
+def nul_message(chunks):
+    line, after_cr = 1, False
+    for chunk in chunks:
+        at = chunk.find(b"\x00")
+        line += _breaks(chunk if at < 0 else chunk[:at], after_cr)
+        if at >= 0:
+            return (f"file contains NUL bytes (binary or UTF-16/32 data), the first on line {line}; convert to UTF-8 first")
+        after_cr = chunk.endswith(b"\r") if chunk else after_cr
+    return NUL_MESSAGE
+
+
+def encoding_message(chunks, encoding):
+    encoding = encoding or "utf-8-sig"
+    line, after_cr = 1, False
+    try:
+        decoder = codecs.getincrementaldecoder(encoding)()
+        for chunk, last in itertools.chain(((c, False) for c in chunks), [(b"", True)]):
+            try:
+                text = decoder.decode(chunk, last)
+            except UnicodeDecodeError as exc:
+                line += _breaks(exc.object[:exc.start].decode(encoding, errors="replace"), after_cr)
+                return f"file is not valid in the expected encoding (default UTF-8), first on line {line}; pass --encoding explicitly"
+            line += _breaks(text, after_cr)
+            after_cr = text.endswith("\r") if text else after_cr
+    except (LookupError, UnicodeError):                  # a codec that cannot be asked this way: the sentence without the place
+        pass
+    return ENCODING_MESSAGE
 
 
 # ---------------------------------------------------------------- CSV / TSV

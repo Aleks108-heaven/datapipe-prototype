@@ -567,11 +567,15 @@ SERVER = {
         "не вдалося прочитати цю книгу Excel ({0}); відкрийте її в Excel, збережіть ще раз і повторіть",
     "this Excel sheet could not be read ({0}); open it in Excel, save it again, and retry":
         "не вдалося прочитати цей аркуш Excel ({0}); відкрийте книгу в Excel, збережіть ще раз і повторіть",
+    "the sheet {0} could not be read at or just after cell {1} ({2}); open it in Excel, save it again, and retry":
+        "не вдалося прочитати аркуш {0}: пошкодження в комірці {1} або одразу після неї ({2}); відкрийте книгу в Excel, збережіть ще раз і повторіть",
+    "the sheet {0} could not be read ({1}); open it in Excel, save it again, and retry":
+        "не вдалося прочитати аркуш {0} ({1}); відкрийте книгу в Excel, збережіть ще раз і повторіть",
     "the workbook has no visible sheet with data in it": "у книзі немає видимого аркуша з даними",
     "the workbook has several sheets with data; only the first one, {0}, was read (for another one, make it the first sheet, or use --table on the command line)":
         "у книзі кілька аркушів із даними; прочитано лише перший, {0} (якщо потрібен інший, зробіть його першим або скористайтеся --table у командному рядку)",
-    "{0} cell(s) hold a formula whose result was never saved (the first is {1}); open the workbook in Excel, save it, and try again":
-        "комірок із формулою, результат якої не збережено: {0} (перша — {1}); відкрийте книгу в Excel, збережіть її та спробуйте ще раз",
+    "{0} cell(s) hold a formula whose result was never saved (the first is {1} on the sheet {2}); open the workbook in Excel, save it, and try again":
+        "комірок із формулою, результат якої не збережено: {0} (перша — {1} на аркуші {2}); відкрийте книгу в Excel, збережіть її та спробуйте ще раз",
     "the first filled row of the sheet must hold a name for every column, and one is empty; delete title rows above the table, or give the column a name":
         "перший заповнений рядок аркуша має містити назву кожного стовпця, а одна порожня; видаліть рядки-заголовки над таблицею або дайте стовпцю назву",
     # settings
@@ -701,6 +705,10 @@ SERVER = {
     "the file has more than {0} rows x {1} columns, which would need about {2} GB of memory; the policy allows {3} GB (raise it with --max-memory-gb if this computer has the RAM, or split the file)":
         "у файлі понад {0} рядків × {1} стовпців, для яких потрібно приблизно {2} ГБ пам’яті; політика дозволяє {3} ГБ (збільште ліміт параметром --max-memory-gb, якщо на комп’ютері вистачає пам’яті, або розділіть файл)",
     "file contains NUL bytes (binary or UTF-16/32 data); convert to UTF-8 first": "файл містить NUL-байти (двійкові дані або UTF-16/32); спершу перетворіть його на UTF-8",
+    "file contains NUL bytes (binary or UTF-16/32 data), the first on line {0}; convert to UTF-8 first":
+        "файл містить NUL-байти (двійкові дані або UTF-16/32), перший у рядку {0} файлу; спершу перетворіть його на UTF-8",
+    "file is not valid in the expected encoding (default UTF-8), first on line {0}; pass --encoding explicitly":
+        "файл не є коректним в очікуваному кодуванні (типово UTF-8), перше місце — рядок {0} файлу; вкажіть --encoding явно",
     "file is not valid in the expected encoding (default UTF-8); pass --encoding explicitly": "файл не є коректним в очікуваному кодуванні (типово UTF-8); вкажіть --encoding явно",
     "this file is UTF-16 or UTF-32 text (for example Excel's Unicode Text); save it as UTF-8 first (in Excel: Save As, CSV UTF-8)":
         "цей файл — текст у UTF-16 або UTF-32 (наприклад, «Текст Unicode» з Excel); спершу збережіть його в UTF-8 (в Excel: «Зберегти як», CSV UTF-8)",

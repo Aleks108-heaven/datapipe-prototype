@@ -14,6 +14,7 @@ import re
 import threading
 import time as clock
 import zipfile
+import zlib
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from xml.parsers import expat
@@ -28,6 +29,7 @@ MAX_SHEET_ROWS, MAX_SHEET_COLUMNS = 1_048_576, 16_384          # what Excel itse
 MAX_SHEET_CELLS = 100_000_000                 # cells in the file plus the gaps up to the last filled one in each row
 MAX_ROW_BYTES = 64 * 1024 ** 2                # text of one row, and the most the XML reader may be given without finishing anything
 MAX_CELL_CHARS = 1_000_000                    # Excel itself stops at 32,767
+MAX_NUMBER_CHARS = 100                        # Excel writes a number in about two dozen; thousands of digits are only there to fill memory
 MAX_READ_SECONDS = 600
 HEADER_SECONDS = 60                           # the look at the column names that the page asks for while a form is being filled in
 _HEADER_LOCK = threading.Lock()               # one at a time: each holds a whole workbook
@@ -220,6 +222,8 @@ class _Book:
             return raw
         if kind == "d":
             return datetime.fromisoformat(raw.rstrip("Z"))
+        if len(raw) > MAX_NUMBER_CHARS:
+            raise ValueError("a number with more digits than a spreadsheet writes")
         number = float(raw) if any(c in raw for c in ".eEnN") else int(raw)
         if isinstance(number, float) and not (-1e308 < number < 1e308):
             return _ERROR
@@ -236,6 +240,8 @@ class _Book:
         Returns (how many formulas have no saved result, the first such cell). A formula whose result is an empty text was calculated: Excel
         saves it as a text cell with an empty value."""
         previous, total, uncalculated, first = 0, 0, 0, None
+        reached = None                                      # the last cell begun: says where to look when the sheet is damaged
+        title = next((name for name, p, _ in self.sheets if p == part), "")[:60]
         row, cell, buffer = None, None, None               # cell: [reference, column, type, style, formula?, value?, {"v": [...], "t": [...]}]
         held = in_cell = 0                                  # characters of the row and of the cell, counted as they arrive
         texts_held = 0                                      # characters of text in the cells so far, counted for every cell that shows it
@@ -244,7 +250,7 @@ class _Book:
         phonetic = False
 
         def start(tag, attributes):
-            nonlocal previous, row, cell, buffer, held, in_cell, phonetic
+            nonlocal previous, row, cell, buffer, held, in_cell, phonetic, reached
             if tag == "row":
                 if row is not None:
                     raise IngestError(NOT_A_WORKBOOK)
@@ -268,6 +274,7 @@ class _Book:
                 if column >= MAX_SHEET_COLUMNS or row["cells"] > MAX_SHEET_COLUMNS:
                     raise IngestError(TOO_SPREAD)
                 in_cell = 0
+                reached = ref
                 cell = [ref or "?", column, attributes.get("t", "n"), int(attributes.get("s", 0)), False, False, {"v": [], "t": []}]
             elif cell is not None:
                 if tag == "f":
@@ -324,8 +331,11 @@ class _Book:
             _stream(self.zip, part, start, end, data, limit=MAX_UNPACKED_BYTES, deadline=self.deadline)
         except (IngestError, _Enough):
             raise
-        except Exception as exc:
+        except (zipfile.BadZipFile, zlib.error, EOFError) as exc:        # the stored bytes are damaged: no cell to point at
             raise IngestError(f"this Excel sheet could not be read ({type(exc).__name__}); open it in Excel, save it again, and retry")
+        except Exception as exc:
+            where = f" at or just after cell {reached}" if reached else ""
+            raise IngestError(f"the sheet {title!r} could not be read{where} ({type(exc).__name__}); open it in Excel, save it again, and retry")
         return uncalculated, first
 
     def choose(self, wanted, warnings):
@@ -424,8 +434,9 @@ def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
                     failed.append(exc)
 
         uncalculated, first = book.rows(part, checked)
+        title = next(name for name, p, _ in book.sheets if p == part)[:60]
     if uncalculated:
-        raise IngestError(f"{uncalculated} cell(s) hold a formula whose result was never saved (the first is {first}); "
+        raise IngestError(f"{uncalculated} cell(s) hold a formula whose result was never saved (the first is {first} on the sheet {title!r}); "
                           "open the workbook in Excel, save it, and try again")
     if failed:
         raise failed[0]

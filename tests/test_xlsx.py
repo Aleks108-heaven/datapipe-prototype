@@ -66,7 +66,7 @@ def test_cells_are_read_as_excel_shows_them(tmp_path):
 
 def test_a_formula_without_a_saved_result_is_refused_and_named(tmp_path):
     path = book(tmp_path / "f.xlsx", ("S", [["a", "b"], [1, "=A2*2"]]))
-    with pytest.raises(IngestError, match=r"never saved \(the first is B2\)"):
+    with pytest.raises(IngestError, match=r"never saved \(the first is B2 on the sheet 'S'\)"):
         read_source(path, max_bytes=BIG)
 
 
@@ -233,7 +233,7 @@ def test_a_formula_that_gives_an_empty_text_is_a_saved_result(tmp_path):
 
     for value in (b"<v></v>", b"<v/>"):
         assert read_source(with_sheet(tmp_path, formula(value), rows=(["a", "b"], [1, "PLACE"])), max_bytes=BIG).rows == [{"a": 1, "b": None}]
-    with pytest.raises(IngestError, match=r"never saved \(the first is B2\)"):
+    with pytest.raises(IngestError, match=r"never saved \(the first is B2 on the sheet 'S'\)"):
         read_source(with_sheet(tmp_path, formula(b""), rows=(["a", "b"], [1, "PLACE"])), max_bytes=BIG)
 
 
@@ -277,6 +277,30 @@ def test_a_long_text_shared_by_many_cells_is_counted_for_every_one_of_them(tmp_p
     with pytest.raises(IngestError, match="too large"):
         read_source(path, max_bytes=BIG, max_memory_bytes=200 * 1024 ** 2)
     assert len(read_source(path, max_bytes=BIG, max_memory_bytes=2 * 1024 ** 3).rows) == 3000        # within the budget it is read as before
+
+
+def test_a_number_longer_than_any_spreadsheet_writes_is_refused(tmp_path):
+    """Security review: thousands of digits a cell, in a file of a megabyte, were not counted against the memory limit."""
+    def with_digits(n):
+        return with_sheet(tmp_path, lambda x: x.replace(b"<v>1234567</v>", b"<v>" + b"9" * n + b"</v>"), rows=(["a"], [1234567]))
+
+    assert read_source(with_digits(100), max_bytes=BIG).rows == [{"a": int("9" * 100)}]
+    with pytest.raises(IngestError, match="cell A2"):
+        read_source(with_digits(101), max_bytes=BIG)
+
+
+@pytest.mark.parametrize("change, said", [
+    (lambda x: x.replace(b"<v>225</v>", b"<v>2x5</v>"), "the sheet 'S' could not be read at or just after cell B151"),
+    (lambda x: x.replace(b'<c r="B151" t="n">', b'<c r="B151" t="n"<'), "the sheet 'S' could not be read at or just after cell A151"),
+    (lambda x: x.replace(b'<c r="B151" t="n"><v>225</v></c>', b'<c r="B151"><f>A151*2</f></c>'), "the first is B151 on the sheet 'S'"),
+    (lambda x: x.replace(b"<sheetData>", b"<sheetData<"), "the sheet 'S' could not be read \\("),          # before any cell: the sheet alone
+])
+def test_damage_says_which_sheet_and_cell_to_look_at(change, said, tmp_path):
+    rows = [["id", "amount"]] + [[i, i * 1.5] for i in range(1, 300)]
+    path = with_sheet(tmp_path, change, rows=rows)
+    with pytest.raises(IngestError, match=said) as caught:
+        read_source(path, max_bytes=BIG)
+    assert "225" not in str(caught.value) and "2x5" not in str(caught.value)                 # the place, never the value
 
 
 def test_a_shared_text_has_the_same_length_limit_as_any_cell(tmp_path, monkeypatch):
