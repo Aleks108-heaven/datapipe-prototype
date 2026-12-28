@@ -110,3 +110,19 @@ def test_text_with_line_breaks_quotes_and_one_column(write, tmp_path):
     doc = json.loads((res.run_dir / "result.json").read_text(encoding="utf-8"))
     rows = plain(make_table(res.run_dir, doc, "frequencies", column="t")["rows"])
     assert rows[0][:2] == ["a\nb", "2"] and rows[1][:2] == ['say "x", y', "1"] and rows[-1][1] == str(doc["counts"]["valid"])
+
+
+def test_the_rows_that_are_counted_are_the_rows_whose_checksum_was_compared(made, monkeypatch):
+    """Found by a security review: the file was hashed, then read again, and could be replaced in between."""
+    from datapipe import tables
+    run, _, ask = made()
+    real = tables.open_engine
+
+    def replaced_meanwhile(*args, **kwargs):
+        with open(run / "clean.csv", "a", encoding="utf-8") as fh:
+            fh.write("9,f,yes,1,2026-01-01,z\r\n")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(tables, "open_engine", replaced_meanwhile)
+    assert plain(ask("frequencies", column="sex")["rows"])[-1][:2] == ["Total", "7"]
+

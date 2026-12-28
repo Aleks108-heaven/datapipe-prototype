@@ -89,20 +89,24 @@ class _Data:
         recorded = ((doc.get("outputs") or {}).get("clean_csv") or {}).get("sha256")
         if path.is_symlink() or not path.is_file() or not recorded:
             raise AnalysisError("this run has no cleaned data")
+        # what is checked must be what is loaded: take a private copy while hashing, and read only the copy (its folder has a random name,
+        # so no other file can match it if the path holds characters that DuckDB reads as a pattern)
+        copy = Path(tmp) / "clean.csv"
         digest = hashlib.sha256()
-        with open(path, "rb") as fh:
+        with open(path, "rb") as fh, open(copy, "wb") as out:
             while block := fh.read(1 << 20):
                 digest.update(block)
+                out.write(block)
         if digest.hexdigest() != recorded:
             raise AnalysisError("clean.csv was changed after the run, so no table is made from it; run the file again")
         self.kinds = column_kinds(doc)
-        with open(path, encoding="utf-8", newline="") as fh:
+        with open(copy, encoding="utf-8", newline="") as fh:
             self.header = next(csv.reader(fh), [])
         self.con = open_engine(temp_dir=tmp)
         try:
             columns = ", ".join(f"c{i} VARCHAR" for i in range(len(self.header)))
             self.con.execute(f"CREATE TABLE t ({columns})")
-            self.con.execute(f"COPY t FROM {_sql_literal(path.as_posix())} (FORMAT csv, AUTO_DETECT false, HEADER true, DELIMITER ',', "
+            self.con.execute(f"COPY t FROM {_sql_literal(copy.as_posix())} (FORMAT csv, AUTO_DETECT false, HEADER true, DELIMITER ',', "
                              "QUOTE '\"', ESCAPE '\"', NEW_LINE '\\r\\n', NULLSTR '', MAX_LINE_SIZE 33554432)")
             lock_engine(self.con)
         except duckdb.Error as exc:
