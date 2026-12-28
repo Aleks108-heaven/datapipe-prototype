@@ -105,6 +105,8 @@ def save_schema(page, empty="keep"):
     for choice in page.locator(f"#schema-review input[value={empty}]").all():
         choice.check()
     page.locator("#schema-save").click()
+    page.wait_for_selector("#schema-review", state="detached")                      # the page is redrawn with the saved rules chosen
+    page.wait_for_selector("#run-go")
 
 
 def test_a_new_draft_is_in_the_list_and_chosen_without_a_reload(page):
@@ -352,3 +354,19 @@ def test_an_empty_form_is_downloaded_from_the_page(app, page):
         page.locator("#form-go").click()
     assert download.value.suggested_filename.endswith("-form.xlsx")
     expect(page.locator("#form-msg")).to_contain_text("Downloads")
+
+
+def test_a_file_cannot_be_run_while_its_rules_are_being_saved(app, page):
+    from playwright.sync_api import expect
+    pick(page, "#run-file", "people.csv")
+    page.locator("#run-draft").click()
+    page.wait_for_selector("#schema-save")
+    for choice in page.locator("#schema-review input[value=keep]").all():
+        choice.check()
+    held = []
+    page.route("**/api/run/save-schema", lambda route: held.append(route))           # the answer is kept back
+    page.locator("#schema-save").click()
+    expect(page.locator("#run-go")).to_be_disabled()
+    held[0].continue_()
+    expect(page.locator("#schema-review")).to_have_count(0)
+    expect(page.locator("#run-go")).to_be_enabled()

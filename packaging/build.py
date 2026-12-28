@@ -23,7 +23,9 @@ def command(mode):
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "datapipe",
            "--distpath", str(ROOT / folder), "--workpath", str(ROOT / "build" / f"pyinstaller-{mode}"), "--specpath", str(ROOT / "build" / mode),
            "--collect-all", "duckdb",
-           "--collect-data", "pptx"]          # the empty presentation python-pptx starts from
+           "--collect-data", "pptx",          # the empty presentation python-pptx starts from
+           # CVE-2026-137940 is in Pillow's ImageMath, which nothing here uses: the program is built without it (tests/test_pillow_guard.py)
+           "--exclude-module", "PIL.ImageMath", "--exclude-module", "PIL._imagingmath"]
     cmd += ["--onefile"] if mode == "onefile" else ["--onedir"]
     if mode == "mac-app":
         # tkinter is loaded by name (datapipe.cli._serve_in_mac_app), so PyInstaller cannot see it: it is named here, and only for the Mac app
