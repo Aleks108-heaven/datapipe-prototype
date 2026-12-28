@@ -31,6 +31,7 @@ MAX_ROW_BYTES = 64 * 1024 ** 2                # text of one row, and the most th
 MAX_CELL_CHARS = 1_000_000                    # Excel itself stops at 32,767
 MAX_NUMBER_CHARS = 100                        # Excel writes a number in about two dozen; thousands of digits are only there to fill memory
 MAX_FORMAT_CHARS = 255                        # Excel's own limit for a number format
+MAX_FORMATS = 10_000                          # different ones in a workbook; Excel itself stops at a few hundred
 MAX_READ_SECONDS = 600
 HEADER_SECONDS = 60                           # the look at the column names that the page asks for while a form is being filled in
 _HEADER_LOCK = threading.Lock()               # one at a time: each holds a whole workbook
@@ -385,7 +386,10 @@ def format_kinds(codes):
     """{format: (shows a date or time, shows a duration)}, each different format looked at once: a small file can have millions of cell styles that
     all name the same one. Excel allows 255 characters in a format; a longer one is not taken for a date."""
     from openpyxl.styles.numbers import is_date_format, is_timedelta_format
-    return {code: (is_date_format(code), is_timedelta_format(code)) if len(code) <= MAX_FORMAT_CHARS else (False, False) for code in set(codes)}
+    different = set(codes)
+    if len(different) > MAX_FORMATS:                       # with this and the length, the work below stays under a second or two
+        raise IngestError(TOO_LARGE)
+    return {code: (is_date_format(code), is_timedelta_format(code)) if len(code) <= MAX_FORMAT_CHARS else (False, False) for code in different}
 
 
 def moment(number, date1904, duration):

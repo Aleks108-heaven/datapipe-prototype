@@ -83,6 +83,9 @@ def test_each_number_format_is_looked_at_once_and_an_overlong_one_not_at_all(mon
     long = "[h]:mm" + "[" * 300
     assert xlsx.format_kinds(["[h]:mm"] * 1000 + [long]) == {"[h]:mm": (True, True), long: (False, False)}
     assert seen == ["[h]:mm"]
+    with pytest.raises(DataPipeError, match="too large"):
+        xlsx.format_kinds(str(n) for n in range(xlsx.MAX_FORMATS + 1))
+    assert seen == ["[h]:mm"]                                  # refused before any of them is looked at
     seen.clear()
     book = SimpleNamespace(format_map={7: SimpleNamespace(format_str="[h]:mm"), 8: SimpleNamespace(format_str="0.00")}, _xf_index_to_xl_type_map={},
                            xf_list=[SimpleNamespace(xf_index=i, format_key=7 + i % 3) for i in range(1000)])
