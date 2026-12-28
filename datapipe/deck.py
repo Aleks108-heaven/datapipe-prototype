@@ -18,7 +18,7 @@ MAX_TEMPLATE_UNPACKED = 500 * 1024 ** 2
 ROWS_PER_SLIDE = 14
 COLUMNS_PER_SLIDE = 9
 MAX_CHART_POINTS = 30
-_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f￾￿\ud800-\udfff]")
+_CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f\ufffe\uffff\ud800-\udfff]")
 _ACTIVE = re.compile(r"^(?:[=+\-@{\t\r]|(?:https?|ftps?|file|mailto):|internal:|external:)", re.IGNORECASE)
 
 
