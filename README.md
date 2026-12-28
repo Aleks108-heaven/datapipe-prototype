@@ -22,6 +22,8 @@ with behaviour controlled by three policy tiers (`low`, `business`, `regulated`)
 
 **Install on a laptop (no Git needed):** *Code, Download ZIP*, unpack, double-click a launcher in [launchers/](launchers) - see [docs/INSTALL.md](docs/INSTALL.md). After a run the app also makes analyst's tables (frequencies, cross-tables, group and monthly figures, correlation, optionally weighted) and a PowerPoint presentation of them. Tested in a clean virtual environment on Windows (install, run from an unrelated folder, serve the app). **No Python?** A Windows installer (into Program Files), a Mac app (`.dmg`, Apple silicon and Intel) and a Linux program are built and tested by `.github/workflows/build.yml` (`packaging/build.py`, `build_installer.py` and `build_mac.py` build them on your own system); what the installed files protect and what they do not, and what Windows and macOS will ask, is in [docs/INSTALL.md](docs/INSTALL.md).
 
+**Guide** (for everyone and for professionals): [English](docs/GUIDE_EN.md), [українською](docs/GUIDE_UK.md).
+
 A guided 5-minute walkthrough with a talk track: `python examples/demo.py --pause` (see [examples/DEMO.md](examples/DEMO.md)).
 
 Exit codes: 0 ok / pending sign-off, 1 failed, 2 blocked by policy, 3 schema needs confirmation, 64 wrong command line (usage error).
