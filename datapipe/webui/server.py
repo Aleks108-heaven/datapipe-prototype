@@ -31,6 +31,7 @@ _ID = r"[0-9a-f]{64}"
 _ROUTE_ONE = re.compile(rf"^/api/proposals/({_ID})\Z")
 _ROUTE_ACT = re.compile(rf"^/api/proposals/({_ID})/(approve|reject|check)\Z")
 _ROUTE_DOWNLOAD = re.compile(r"^/api/run/download/([0-9]{8}T[0-9]{6}Z-[0-9a-f]{6})/([a-z_.]+)\Z")
+_ROUTE_EXCEL = re.compile(r"^/api/run/excel/([0-9]{8}T[0-9]{6}Z-[0-9a-f]{6})\.xlsx\Z")
 _ROUTE_METRIC = re.compile(r"^/api/run/metrics/([0-9]{8}T[0-9]{6}Z-[0-9a-f]{6})/(?:([A-Za-z0-9_-]{1,80})\.csv|(all)\.zip)\Z")
 
 
@@ -158,6 +159,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(404, "not found")
         except ApiError as exc:
             self._error(exc.status, exc.message)
+        except ConnectionError:
+            self.close_connection = True              # the page was reloaded or closed before the answer was out: nobody is left to tell
         except Exception:
             self._internal()
 
@@ -183,6 +186,10 @@ class Handler(BaseHTTPRequestHandler):
             body = runner.metric_csv(run_id, name)
             return self._send(200, body, "text/csv; charset=utf-8",
                               {"Content-Disposition": f'attachment; filename="{runner.download_name(run_id, "metric", name)}"'})
+        m = _ROUTE_EXCEL.match(url.path)
+        if m:
+            return self._send(200, runner.excel(m.group(1)), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                              {"Content-Disposition": f'attachment; filename="{runner.download_name(m.group(1), "excel")}"'})
         m = _ROUTE_DOWNLOAD.match(url.path)
         if m:
             path, ctype = runner.download_path(m.group(1), m.group(2))
@@ -287,11 +294,13 @@ class Handler(BaseHTTPRequestHandler):
                 store = self.server.settings
                 return self._json(200, {"/api/settings/llm": store.save_llm_connection, "/api/settings/llm/check": store.check_llm_connection,
                                         "/api/settings/llm/clear": lambda _payload: store.clear_llm_connection()}[path](payload))
-            if path in ("/api/run/start", "/api/run/draft-schema", "/api/run/check", "/api/run/sample", "/api/run/add-file", "/api/run/forget-files", "/api/run/open-folder") \
+            if path in ("/api/run/start", "/api/run/draft-schema", "/api/run/check", "/api/run/sample", "/api/run/add-file", "/api/run/forget-files", "/api/run/open-folder",
+                        "/api/run/save-schema", "/api/run/signoff") \
                     and self.server.runner is not None:
                 runner = self.server.runner
                 action = {"/api/run/start": runner.start, "/api/run/draft-schema": runner.draft_schema, "/api/run/check": runner.check,
                           "/api/run/add-file": runner.add_file, "/api/run/forget-files": runner.forget_files, "/api/run/open-folder": runner.open_folder,
+                          "/api/run/save-schema": runner.save_schema, "/api/run/signoff": lambda p: runner.sign_off(p, self.server.service.fixed_reviewer),
                           "/api/run/sample": lambda _payload: runner.make_sample()}[path]
                 return self._json(200, action(payload))
             if path == "/api/proposals" and self.server.runner is not None:         # a new mapping proposal; the lists it picks from are the runner's
@@ -305,6 +314,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, handler(pid, payload))
         except ApiError as exc:
             self._error(exc.status, exc.message)
+        except ConnectionError:
+            self.close_connection = True              # the page was reloaded or closed before the answer was out: nobody is left to tell
         except Exception:
             self._internal()
 

@@ -195,8 +195,6 @@ UI = {
     "Finished. Some rows were set aside; the list and the reasons are in the files below.":
         "Завершено. Деякі рядки відкладено; їх перелік і причини — у файлах нижче.",
     "Waiting for a second person": "Очікує другу особу",
-    "Finished, but this policy needs a different person to sign it off (command: datapipe signoff).":
-        "Завершено, але ця політика вимагає, щоб результат підтвердила інша особа (команда: datapipe signoff).",
     "Stopped by the policy": "Зупинено політикою",
     "The policy refused to produce results. The reasons are listed below.": "Політика відмовила у створенні результатів. Причини наведено нижче.",
     "Could not finish": "Не вдалося завершити",
@@ -280,7 +278,6 @@ UI = {
     "Creating a fake file of about 2 MB…": "Створення вигаданого файлу приблизно на 2 МБ…",
     "Reading the file…": "Читання файлу…",
     "Draft saved ({0} columns): {1}.": "Чернетку збережено (стовпців: {0}): {1}.",
-    "Reload this page to pick it from the list.": "Перезавантажте цю сторінку, щоб вибрати її зі списку.",
     "Starting…": "Запуск…",
     "Running {0}… {1} s. A 100 MB file takes about 1–2 minutes; keep this page open.":
         "Виконується {0}… {1} с. Файл на 100 МБ обробляється приблизно 1–2 хвилини; залишайте цю сторінку відкритою.",
@@ -422,10 +419,161 @@ UI = {
     "(none)": "(немає)",
     "You have decisions that are not saved yet. Leave this proposal and discard them?":
         "У вас є рішення, які ще не збережено. Залишити цю пропозицію й відкинути їх?",
+    # ---- added in 0.3.0
+    "How much this page shows": "Скільки показує ця сторінка",
+    "Simple": "Просто",
+    "All options": "Усі можливості",
+    "Simple: three steps": "Просто: три кроки",
+    "Three steps. For schemas, metrics and file paths choose “All options”.": "Три кроки. Для схем, метрик і шляхів до файлів виберіть «Усі можливості».",
+    "Every choice is on show. New here? Choose “Simple”.": "Показано всі налаштування. Ви тут уперше? Виберіть «Просто».",
+    "What the “Run a file” page shows": "Що показує сторінка «Запуск файлу»",
+    "Step 1. Choose your file": "Крок 1. Виберіть файл",
+    "Step 2. What is in the file?": "Крок 2. Що у файлі?",
+    "Step 3. Your name (goes into the audit log)": "Крок 3. Ваше ім’я (потрапить до журналу аудиту)",
+    "Check my file": "Перевірити мій файл",
+    "Next: look at the columns": "Далі: переглянути стовпці",
+    "Nothing personal (keep everything as it is)": "Нічого особистого (залишити все як є)",
+    "Names, e-mails or other personal data (hide them in the result)": "Імена, пошта чи інші персональні дані (приховати в результаті)",
+    "Official or medical data (strict: a second person signs)": "Офіційні чи медичні дані (суворо: підписує друга людина)",
+    "datapipe checks every row of your table, sets the bad ones aside with the reason, and gives you a clean file and a report. Your original is never changed, and nothing leaves this computer.":
+        "datapipe перевіряє кожен рядок вашої таблиці, відкладає проблемні рядки з поясненням і дає вам чистий файл та звіт. Оригінал ніколи не змінюється, і нічого не залишає цей комп’ютер.",
+    "This kind of file is new to datapipe. Press the button: it reads the file and suggests what each column should hold, and you only confirm.":
+        "Такого файлу datapipe ще не бачив. Натисніть кнопку: програма прочитає файл і запропонує, що має бути в кожному стовпці, а ви лише підтвердите.",
+    "It can be Excel (.xlsx), CSV, TSV, JSON, JSON Lines or an SQL dump.": "Підходять Excel (.xlsx), CSV, TSV, JSON, JSON Lines або дамп SQL.",
+    "Totals and groupings for the report. Optional: without them you still get the cleaned data and a summary of every column.":
+        "Підсумки й групування для звіту. Необов’язково: і без них ви отримаєте очищені дані та зведення по кожному стовпцю.",
+    "{0}: a small file, any computer can handle it.": "{0}: невеликий файл, упорається будь-який комп’ютер.",
+    "⚠ The file has {0} columns this schema does not describe. The regulated policy stops such a run: add them to the schema, or choose another policy.":
+        "⚠ Стовпців, яких немає в цій схемі: {0}. Політика regulated зупиняє такий запуск: додайте їх до схеми або виберіть іншу політику.",
+    "Check what datapipe understood about the columns": "Перевірте, як datapipe зрозумів стовпці",
+    "This is a guess from the values in the file. Correct what is wrong: only you know what the columns mean. Row 1 is the first row under the header.":
+        "Це припущення на основі значень у файлі. Виправте, що не так: лише ви знаєте, що означають стовпці. Рядок 1 — перший рядок під заголовком.",
+    "Column": "Стовпець",
+    "What it holds": "Що в ньому",
+    "Must be filled in": "Має бути заповнено",
+    "Personal data": "Персональні дані",
+    "No repeats": "Без повторів",
+    "In your file": "У вашому файлі",
+    "What the column {0} holds": "Що містить стовпець {0}",
+    "Text": "Текст",
+    "Whole number": "Ціле число",
+    "Number (with decimals)": "Число (з дробовою частиною)",
+    "Date (2026-01-31)": "Дата (2026-01-31)",
+    "Yes / no": "Так / ні",
+    "⚠ Does not fit this type: {0} (rows {1}). Those rows will be set aside.": "⚠ Не відповідають цьому типу: {0} (рядки {1}). Ці рядки буде відкладено.",
+    "⚠ Empty: {0} (rows {1}). Those rows will be set aside.": "⚠ Порожніх: {0} (рядки {1}). Ці рядки буде відкладено.",
+    "Empty: {0} (rows {1}). Allowed, unless you tick “Must be filled in”.":
+        "Порожніх: {0} (рядки {1}). Це дозволено, якщо не поставити позначку «Має бути заповнено».",
+    "Personal data (names, e-mails, phones) is hidden in the results unless the file is marked as not sensitive. “No repeats” suits a number or code that belongs to one row only.":
+        "Персональні дані (імена, пошта, телефони) приховуються в результатах, якщо файл не позначено як нечутливий. «Без повторів» підходить для номера чи коду, що належить лише одному рядку.",
+    "Looks right: save": "Усе правильно: зберегти",
+    "Saved. Now press “Check my file”.": "Збережено. Тепер натисніть «Перевірити мій файл».",
+    "Saved as {0} and chosen. Now press “Run”.": "Збережено як {0} і вибрано. Тепер натисніть «Запустити».",
+    "How it works, and what every button does": "Як це працює і що робить кожна кнопка",
+    "What happens to your file": "Що відбувається з вашим файлом",
+    "The file is read as it is; the original is never changed. A fingerprint (SHA-256) of it goes into the audit log.":
+        "Файл читається як є; оригінал ніколи не змінюється. Його відбиток (SHA-256) потрапляє до журналу аудиту.",
+    "Every value is checked against the schema: is it really a number, a date, is it filled in, does it repeat? Nothing is repaired or guessed.":
+        "Кожне значення перевіряється за схемою: чи це справді число, дата, чи воно заповнене, чи не повторюється? Нічого не виправляється й не вгадується.",
+    "A row with a problem is set aside in quarantine.csv with the reason. The good rows go on.":
+        "Рядок із проблемою відкладається у quarantine.csv разом із причиною. Добрі рядки йдуть далі.",
+    "The DuckDB engine on this computer works out the numbers, and a second, independent calculation must agree with every column total.":
+        "Рушій DuckDB на цьому комп’ютері обчислює числа, а друге, незалежне обчислення має збігтися з підсумком кожного стовпця.",
+    "You get the cleaned data (CSV and Excel) and a report. A clean file is only written when every check passed.":
+        "Ви отримуєте очищені дані (CSV та Excel) і звіт. Чистий файл записується, лише коли всі перевірки пройдено.",
+    "What the parts of this page are": "Що є на цій сторінці",
+    "opens the normal file window. The file is not copied or uploaded anywhere.":
+        "відкриває звичайне вікно вибору файлу. Файл нікуди не копіюється й не завантажується.",
+    "makes a table of invented buyers with a few deliberate mistakes, so that you can practise without your own data.":
+        "створює таблицю вигаданих покупців із кількома навмисними помилками, щоб потренуватися без власних даних.",
+    "for when you already know where the file is; it does the same as the file window.":
+        "якщо ви вже знаєте, де лежить файл; робить те саме, що й вікно вибору.",
+    "reads the file and suggests the type of every column, for you to correct and save.":
+        "читає файл і пропонує тип кожного стовпця, а ви виправляєте та зберігаєте.",
+    "the rules for one kind of file. Made once, used for every file of that kind.":
+        "правила для одного виду файлів. Створюються один раз і діють для всіх таких файлів.",
+    "a small file of questions in SQL (totals, groupings). Without it the report has a summary of every column.":
+        "невеликий файл із запитами SQL (підсумки, групування). Без нього у звіті буде зведення по кожному стовпцю.",
+    "the folders the app looks in, and the list of files you chose before.": "папки, у яких програма шукає файли, і список файлів, вибраних раніше.",
+    "for a file whose columns are named differently from the schema (“E-mail” instead of “email”): the program proposes which is which, a second person confirms.":
+        "для файлу, де стовпці названо інакше, ніж у схемі («E-mail» замість «email»): програма пропонує відповідність, друга людина підтверджує.",
+    "your name, the usual policy, light or dark, language, size limits, an optional language model, and a check that the audit log is unchanged.":
+        "ваше ім’я, звична політика, світла чи темна тема, мова, ліміти розміру, необов’язкова мовна модель і перевірка, що журнал аудиту не змінено.",
+    "Which policy to choose": "Яку політику вибрати",
+    "policy: {0}": "політика: {0}",
+    "Everything in one Excel file (.xlsx)": "Усе в одному файлі Excel (.xlsx)",
+    "What to do: open quarantine.csv, it lists every bad row with the reason. Correct those rows in your own file and run it again.":
+        "Що робити: відкрийте quarantine.csv, там кожен проблемний рядок і причина. Виправте ці рядки у своєму файлі та запустіть ще раз.",
+    "The business policy stops when more than 5% of the rows are bad. To get the good rows anyway, choose the policy for data that is not sensitive (low): it has no such limit, but it does not hide personal data.":
+        "Політика business зупиняється, коли проблемних рядків понад 5%. Щоб усе одно отримати добрі рядки, виберіть політику для нечутливих даних (low): вона не має такої межі, але й не приховує персональні дані.",
+    "What to do: download the Excel file. It has the cleaned data, the rows set aside with the reasons, and a summary of the columns.":
+        "Що робити: завантажте файл Excel. У ньому очищені дані, відкладені рядки з причинами та зведення по стовпцях.",
+    "What to do: download the cleaned data below.": "Що робити: завантажте очищені дані нижче.",
+    "Rows set aside: {0}. They are not in the cleaned data; correct them in your own file and run it again if you need them.":
+        "Відкладено рядків: {0}. Їх немає в очищених даних; якщо вони потрібні, виправте їх у своєму файлі та запустіть ще раз.",
+    "Summary of the columns": "Зведення по стовпцях",
+    "Filled in": "Заповнено",
+    "Empty": "Порожньо",
+    "Different values": "Різних значень",
+    "Smallest": "Найменше",
+    "Largest": "Найбільше",
+    "Sum": "Сума",
+    "hidden": "приховано",
+    "Only the rows that passed every check are counted here.": "Тут враховано лише рядки, що пройшли всі перевірки.",
+    "Finished. Under this policy the result only counts once a second person has looked at it and signed it, further down on this page.":
+        "Завершено. За цією політикою результат чинний лише після того, як друга людина перегляне його й підпише нижче на цій сторінці.",
+    "Signed off": "Підписано",
+    "Signed off by {0} on {1}. Run by {2}.": "Підписано: {0}, {1}. Запуск виконано: {2}.",
+    "Note: {0}": "Примітка: {0}",
+    "Sign-off by a second person": "Підпис другої людини",
+    "Who is it? Any colleague who did not make this run and can judge the data: a team lead, another analyst, a data protection officer. They come to this computer (or you call them over), look at the numbers, the preview and the rows set aside, and sign with their own name.":
+        "Хто це? Будь-який колега, який не робив цього запуску й може оцінити дані: керівник групи, інший аналітик, відповідальний за захист даних. Він підходить до цього комп’ютера, дивиться на числа, попередній перегляд і відкладені рядки та підписує своїм іменем.",
+    "Both names go into the audit log. The program does not check who is typing, so this is an agreement between people, not a lock. Working alone? Then the regulated policy is not for you: choose business.":
+        "Обидва імені потрапляють до журналу аудиту. Програма не перевіряє, хто саме друкує, тож це домовленість між людьми, а не замок. Працюєте самі? Тоді політика regulated не для вас: виберіть business.",
+    "Name of the second person": "Ім’я другої людини",
+    "Note (optional)": "Примітка (необов’язково)",
+    "I have checked it: sign off": "Я все перевірив(-ла): підписати",
+    "This run was made by {0}. Someone else has to sign it.": "Цей запуск виконано: {0}. Підписати має хтось інший.",
+    "To sign, the second person types their own name.": "Щоб підписати, друга людина вводить своє ім’я.",
 }
 
 # Sentences written by the server (and by the pipeline, for the reasons of a run). Where a sentence carries a value, the value is {0}.
 SERVER = {
+    # ---- added in 0.3.0
+    "view must be simple or full": "вигляд має бути simple або full",
+    "the note must be text of at most 500 characters": "примітка має бути текстом не довше 500 символів",
+    "only a draft made on this page can be changed here": "тут можна змінити лише чернетку, створену на цій сторінці",
+    "could not save the schema: {0}": "не вдалося зберегти схему: {0}",
+    "this run has no cleaned data, or too much of it for an Excel file": "у цьому запуску немає очищених даних або їх забагато для файлу Excel",
+    "the Excel file could not be made from this run": "не вдалося створити файл Excel із цього запуску",
+    "a value is longer than an Excel cell can hold; use the CSV file": "значення довше, ніж уміщує комірка Excel; скористайтеся файлом CSV",
+    "there are more rows than an Excel sheet can hold (1,048,576); use the CSV file":
+        "рядків більше, ніж уміщує аркуш Excel (1 048 576); скористайтеся файлом CSV",
+    "run has already been signed off": "цей запуск уже підписано",
+    "run status is {0}; only PENDING_SIGNOFF runs can be signed off": "стан запуску: {0}; підписати можна лише запуск зі станом PENDING_SIGNOFF",
+    "four-eyes rule: the reviewer must be a different person than the one who ran it":
+        "правило чотирьох очей: підписати має не та людина, яка робила запуск",
+    "results were modified after the run (hash mismatch); refusing to sign off":
+        "результати змінено після запуску (не збігається контрольна сума); підпис відхилено",
+    "the cleaned data file is missing or was modified after the run; refusing to sign off":
+        "файл очищених даних відсутній або змінений після запуску; підпис відхилено",
+    "this file ends in .xlsx but is not an Excel workbook (it may be damaged, or another kind of file that was renamed)":
+        "файл має закінчення .xlsx, але це не книга Excel (можливо, він пошкоджений або це перейменований файл іншого типу)",
+    "this workbook is protected with a password, or is an old .xls file; in Excel remove the password or use Save As, Excel Workbook (.xlsx)":
+        "ця книга захищена паролем або це старий файл .xls; в Excel зніміть пароль або скористайтеся «Зберегти як» → «Книга Excel (.xlsx)»",
+    "this workbook is too large to read once unpacked; save the sheet as CSV UTF-8 instead (a CSV file can be any size)":
+        "ця книга після розпакування завелика для читання; збережіть аркуш як CSV UTF-8 (файл CSV може бути будь-якого розміру)",
+    "this Excel workbook could not be read ({0}); open it in Excel, save it again, and retry":
+        "не вдалося прочитати цю книгу Excel ({0}); відкрийте її в Excel, збережіть ще раз і повторіть",
+    "this Excel sheet could not be read ({0}); open it in Excel, save it again, and retry":
+        "не вдалося прочитати цей аркуш Excel ({0}); відкрийте книгу в Excel, збережіть ще раз і повторіть",
+    "the workbook has no visible sheet with data in it": "у книзі немає видимого аркуша з даними",
+    "the workbook has several sheets with data; only the first one, {0}, was read (for another one, make it the first sheet, or use --table on the command line)":
+        "у книзі кілька аркушів із даними; прочитано лише перший, {0} (якщо потрібен інший, зробіть його першим або скористайтеся --table у командному рядку)",
+    "{0} cell(s) hold a formula whose result was never saved (the first is {1}); open the workbook in Excel, save it, and try again":
+        "комірок із формулою, результат якої не збережено: {0} (перша — {1}); відкрийте книгу в Excel, збережіть її та спробуйте ще раз",
+    "the first filled row of the sheet must hold a name for every column, and one is empty; delete title rows above the table, or give the column a name":
+        "перший заповнений рядок аркуша має містити назву кожного стовпця, а одна порожня; видаліть рядки-заголовки над таблицею або дайте стовпцю назву",
     # settings
     "enter your name (1-80 characters)": "введіть ваше ім’я (1–80 символів)",
     "your name must be text of at most 80 characters": "ім’я має бути текстом не довше 80 символів",
@@ -560,7 +708,7 @@ SERVER = {
         "це стиснений архів, а не текстовий файл; спершу розпакуйте його, а потім виберіть розпакований файл",
     "this is a gzip-compressed file, not a text file; unpack it first (for example gunzip data.csv.gz), then choose the unpacked file":
         "це файл, стиснений gzip, а не текстовий файл; спершу розпакуйте його (наприклад, gunzip data.csv.gz), а потім виберіть розпакований файл",
-    "this is a ZIP-based file (an Excel .xlsx, a Word document or a ZIP archive), not a text file; in Excel use Save As, CSV UTF-8, and unpack a ZIP archive first":
+    "this is a ZIP-based file (an Excel .xlsx, a Word document or a ZIP archive), not a text file; give an Excel file its .xlsx ending back, and unpack a ZIP archive first":
         "це файл на основі ZIP (Excel .xlsx, документ Word або ZIP-архів), а не текстовий файл; в Excel виберіть «Зберегти як», CSV UTF-8, а ZIP-архів спершу розпакуйте",
     "this is an old Excel or Word file (.xls, .doc), not a text file; in Excel use Save As, CSV UTF-8":
         "це старий файл Excel або Word (.xls, .doc), а не текстовий файл; в Excel виберіть «Зберегти як», CSV UTF-8",

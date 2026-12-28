@@ -3,7 +3,9 @@ from pathlib import Path
 import pytest
 
 from datapipe.pipeline import run_pipeline
+from datapipe.webui import settings
 
+REAL_VIEW = settings.DEFAULTS["view"]          # what a person starts with; _full_view below changes it for the tests
 ROOT = Path(__file__).resolve().parent.parent
 EX = ROOT / "examples"
 SCHEMA = EX / "schema_sales.json"
@@ -18,6 +20,13 @@ def _private_config_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("DATAPIPE_CONFIG_DIR", str(tmp_path / "user-config"))
     monkeypatch.delenv("DATAPIPE_LLM_API_KEY", raising=False)
     monkeypatch.setenv("DATAPIPE_KEY_STORE", "file")          # the Windows Credential Manager is the real one: only tests that ask for it touch it
+
+
+@pytest.fixture(autouse=True)
+def _full_view(monkeypatch):
+    """Most browser tests work every control of the Run page, so they start in the full view. A person starts in the simple one, which
+    tests/test_user_feedback.py covers with the real default."""
+    monkeypatch.setitem(settings.DEFAULTS, "view", "full")
 
 
 @pytest.fixture

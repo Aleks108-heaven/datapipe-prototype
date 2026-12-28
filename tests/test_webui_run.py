@@ -448,7 +448,7 @@ def test_the_page_explains_a_disabled_run_and_warns_when_a_file_will_not_fit_in_
         expect(page.locator("#run-file option:checked")).to_contain_text("big.csv")
         expect(page.locator("#run-size")).to_contain_text("probably be refused")
         page.select_option("#run-file", page.locator("#run-file option", has_text="sales.csv").get_attribute("value"))
-        expect(page.locator("#run-size")).to_contain_text("needs roughly")
+        expect(page.locator("#run-size")).to_contain_text("a small file, any computer can handle it")
         page.locator("#run-path-box summary").click()
         page.locator("#run-path").fill(str(elsewhere.parent / "nope.csv"))
         page.locator("#run-path-go").click()
@@ -494,7 +494,7 @@ def test_csv_cells_that_a_spreadsheet_would_run_as_formulas_are_neutralised_but_
 def test_settings_defaults_save_and_survive_a_restart(app):
     c = Client(app).login()
     status, d = c.json("GET", "/api/settings")
-    assert status == 200 and d["settings"] == {"actor": "", "policy": "business", "max_file_mb": None, "max_memory_gb": None, "theme": "system", "language": "system"}
+    assert status == 200 and d["settings"] == {"actor": "", "policy": "business", "max_file_mb": None, "max_memory_gb": None, "theme": "system", "language": "system", "view": "full"}
     assert d["info"]["workdir"] == str(app.work.resolve()) and "business" in d["info"]["policies"]
     status, res = c.json("POST", "/api/settings", {"actor": "  Ana   Silva ", "policy": "regulated", "theme": "dark", "max_file_mb": 50, "max_memory_gb": 8})
     assert status == 200 and res["settings"]["actor"] == "Ana Silva" and res["settings"]["max_memory_gb"] == 8

@@ -160,7 +160,7 @@ def test_the_proposal_list_goes_two_wide_too(open_page):
 def test_metric_tables_stay_close_to_their_labels_on_a_wide_page(open_page, app):
     page = open_page(f"/run/{app.run_id}", 1920)
     page.wait_for_selector("table.metric:not(#run-preview-table)")
-    cards = page.locator(".tablecard:has(table.metric:not(#run-preview-table))")
+    cards = page.locator(".tablecard:not(#run-columns):has(table.metric:not(#run-preview-table))")
     assert cards.count() == 3
     for i in range(cards.count()):
         card, table = cards.nth(i).bounding_box(), cards.nth(i).locator("table").bounding_box()
