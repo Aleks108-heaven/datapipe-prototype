@@ -29,6 +29,7 @@ from ..mapping import propose_mapping
 from ..pipeline import RUN_ID_RE, STREAM_AUTO_BYTES, _formula_risk, run_pipeline, signoff
 from ..policy import POLICIES, get_policy
 from ..schema import draft_schema, load_schema, schema_from_dict
+from ..tables import column_kinds, make_table
 from . import filedialog, workbook
 from .service import ApiError
 from .settings import SettingsStore
@@ -303,7 +304,8 @@ class RunService:
                 "policy": (doc.get("policy") or {}).get("name"), "actor": doc.get("actor"),
                 "outputs": doc.get("outputs"), "metrics": metrics, "results_sha256": doc.get("results_sha256"),
                 "reconciliation": {"checks": recon.get("checks"), "mismatches": len(recon.get("mismatches") or [])},
-                "files": files, "excel": workbook.possible(run), "folder": str(run), "signoff": self._signoff_of(run), "profile": (doc.get("results") or {}).get("profile")}
+                "files": files, "excel": workbook.possible(run), "folder": str(run), "signoff": self._signoff_of(run), "profile": (doc.get("results") or {}).get("profile"),
+                "kinds": column_kinds(doc) if (doc.get("outputs") or {}).get("clean_csv") and (run / "clean.csv").is_file() else {}}
 
     @staticmethod
     def _signoff_of(run):
@@ -462,6 +464,22 @@ class RunService:
             raise ApiError(409, str(exc))
         except (OSError, ValueError, csv.Error):
             raise ApiError(409, "the Excel file could not be made from this run")
+
+    def table(self, payload):
+        """One analyst's table of a finished run (datapipe/tables.py). The request names a run and columns; every one of them is looked up."""
+        if not isinstance(payload, dict) or not isinstance(payload.get("run"), str) or not RUN_ID_RE.match(payload["run"]):
+            raise ApiError(404, "run not found")
+        run = self._runs_dir() / payload["run"]
+        try:
+            doc = json.loads((run / "result.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ApiError(404, "run not found")
+        try:
+            return make_table(run, doc, payload.get("kind"), payload.get("column"), payload.get("by"), payload.get("value"))
+        except DataPipeError as exc:
+            raise ApiError(400, str(exc)[:300])
+        except (OSError, csv.Error, UnicodeError):
+            raise ApiError(409, "the cleaned data could not be read")
 
     # ------------------------------------------------------------ starting
     def busy(self):

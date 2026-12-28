@@ -535,10 +535,76 @@ UI = {
     "I have checked it: sign off": "Я все перевірив(-ла): підписати",
     "This run was made by {0}. Someone else has to sign it.": "Цей запуск виконано: {0}. Підписати має хтось інший.",
     "To sign, the second person types their own name.": "Щоб підписати, друга людина вводить своє ім’я.",
+    # ---- tables
+    "How often each value occurs": "Як часто трапляється кожне значення",
+    "Average, median and spread of the numbers": "Середнє, медіана та розкид чисел",
+    "Cross-table of two columns": "Перехресна таблиця двох стовпців",
+    "A number compared between groups": "Порівняння числа між групами",
+    "Month by month": "Помісячно",
+    "Which numbers move together (correlation)": "Які числа змінюються разом (кореляція)",
+    "Make the table": "Побудувати таблицю",
+    "What do you want to see?": "Що ви хочете побачити?",
+    "Rows of the table": "Рядки таблиці",
+    "Across the top": "Стовпці таблиці",
+    "Number to compare": "Число для порівняння",
+    "Group by": "Згрупувати за",
+    "Date column": "Стовпець із датою",
+    "Number to add up": "Число для підсумовування",
+    "None: count the rows": "Немає: лише порахувати рядки",
+    "Tables and calculations": "Таблиці та обчислення",
+    "Counted from the rows that passed every check. Personal columns that are masked are not offered.":
+        "Пораховано за рядками, що пройшли всі перевірки. Замасковані персональні стовпці не пропонуються.",
 }
 
 # Sentences written by the server (and by the pipeline, for the reasons of a run). Where a sentence carries a value, the value is {0}.
 SERVER = {
+    # ---- tables
+    "Value": "Значення",
+    "Count": "Кількість",
+    "Percent": "Відсоток",
+    "Percent of filled": "Відсоток від заповнених",
+    "Running percent": "Накопичений відсоток",
+    "Standard deviation": "Стандартне відхилення",
+    "Lower quarter": "Нижній квартиль",
+    "Median": "Медіана",
+    "Upper quarter": "Верхній квартиль",
+    "Unusual values": "Незвичні значення",
+    "Total": "Усього",
+    "Month": "Місяць",
+    "Rows": "Рядків",
+    "Change, percent": "Зміна, %",
+    "Mean": "Середнє",
+    "(empty)": "(порожньо)",
+    "(all other values)": "(усі інші значення)",
+    "only the {0} most frequent or first values are listed; the column has {1}": "показано лише {0} найчастіших або перших значень; у стовпці їх {1}",
+    "only the first {0} columns of numbers are shown": "показано лише перші {0} числових стовпців",
+    "an unusual value lies more than 1.5 times the middle half's width below or above that half; it is not an error by itself":
+        "незвичне значення лежить далі ніж на 1,5 ширини середньої половини нижче або вище неї; саме по собі це не помилка",
+    "each percent is of its row": "кожен відсоток обчислено від свого рядка",
+    "{0} row(s) with an empty value in one of the two columns are left out": "не враховано рядків із порожнім значенням в одному з двох стовпців: {0}",
+    "chi-square {0}, degrees of freedom {1}, p {2}, Cramér's V {3}": "хі-квадрат {0}, ступенів свободи {1}, p {2}, V Крамера {3}",
+    "many cells expect fewer than 5 cases, so do not rely on this chi-square test":
+        "у багатьох клітинках очікується менше 5 випадків, тому не покладайтеся на цей критерій хі-квадрат",
+    "the change is from the month listed above; a month with no rows is not listed":
+        "зміна рахується від місяця, вказаного вище; місяці без рядків не показано",
+    "1 means the two rise together, -1 that one falls as the other rises, 0 no straight-line link; a link is not a cause":
+        "1 означає, що обидва зростають разом, -1 — що одне спадає, коли друге зростає, 0 — прямолінійного зв’язку немає; зв’язок ще не означає причину",
+    "a column holds numbers too long to compute exactly":
+        "у стовпці є числа, задовгі для точного обчислення",
+    "unknown kind of table": "невідомий вид таблиці",
+    "clean.csv was changed after the run, so no table is made from it; run the file again":
+        "clean.csv змінено після запуску, тому таблиця з нього не будується; запустіть файл ще раз",
+    "the cleaned data could not be loaded ({0})": "не вдалося завантажити очищені дані ({0})",
+    "choose a column from the list": "виберіть стовпець зі списку",
+    "this table needs a column of numbers": "для цієї таблиці потрібен стовпець із числами",
+    "this table needs a column of dates": "для цієї таблиці потрібен стовпець із датами",
+    "choose two different columns": "виберіть два різні стовпці",
+    "the column {0} has {1} different values; a table like this can show at most {2}":
+        "у стовпці {0} різних значень: {1}; така таблиця показує щонайбільше {2}",
+    "the column {0} covers {1} months; a table like this can show at most {2}": "стовпець {0} охоплює місяців: {1}; така таблиця показує щонайбільше {2}",
+    "the cleaned data has no column of numbers": "в очищених даних немає числових стовпців",
+    "a correlation needs at least two columns of numbers": "для кореляції потрібно щонайменше два числові стовпці",
+    "the cleaned data could not be read": "не вдалося прочитати очищені дані",
     # ---- added in 0.3.0
     "view must be simple or full": "вигляд має бути simple або full",
     "the note must be text of at most 500 characters": "примітка має бути текстом не довше 500 символів",
