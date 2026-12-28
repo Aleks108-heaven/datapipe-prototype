@@ -26,7 +26,7 @@ def _number(value, lo, hi, label):
     """None/'' = not set (use the policy's own limit). Otherwise a finite number inside lo..hi."""
     if value is None or value == "":
         return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or (isinstance(value, float) and not math.isfinite(value)):
         raise ApiError(400, f"{label} must be a number, or empty to use the policy's own limit")
     if not lo <= value <= hi:
         raise ApiError(400, f"{label} must be between {lo:g} and {hi:g}")
@@ -40,7 +40,7 @@ def validate(payload):
     if not isinstance(actor, str) or len(actor) > 80:
         raise ApiError(400, "your name must be text of at most 80 characters")
     policy = payload.get("policy", "business")
-    if policy not in POLICIES:
+    if not isinstance(policy, str) or policy not in POLICIES:          # a list is not even a possible key
         raise ApiError(400, "choose one of the policies")
     theme = payload.get("theme", "system")
     if theme not in THEMES:

@@ -41,6 +41,21 @@ _OLD_OFFICE = bytes.fromhex("d0cf11e0 a1b11ae1")     # how every file of the old
 _REF = re.compile(r"([A-Z]{1,3})[0-9]{1,7}")
 
 
+_ESCAPE = re.compile(r"_x([0-9A-Fa-f]{4})_")
+
+
+def _unescape(text):
+    """The text as Excel shows it. A character that XML cannot hold is written as _xHHHH_ (_x000D_ is a carriage return), and a text that itself
+    looks like that has its underscore written as _x005F_. Half a character and the NUL stay as they are written."""
+    if "_x" not in text:
+        return text
+
+    def char(found):
+        code = int(found.group(1), 16)
+        return found.group(0) if code == 0 or 0xD800 <= code <= 0xDFFF else chr(code)
+    return _ESCAPE.sub(char, text)
+
+
 class _Error(str):
     """Its one instance stands for any Excel error value, so that the cell counts as filled. No text in a file can be it."""
 
@@ -167,7 +182,7 @@ class _Book:
             elif tag == "rPh":
                 phonetic = False
             elif tag == "si":
-                strings.append("".join(pieces).replace("x005F_", ""))
+                strings.append(_unescape("".join(pieces)))
 
         def data(text):
             nonlocal length
@@ -219,7 +234,7 @@ class _Book:
         if kind == "e":
             return _ERROR
         if kind == "str":
-            return raw
+            return _unescape(raw)
         if kind == "d":
             return datetime.fromisoformat(raw.rstrip("Z"))
         if len(raw) > MAX_NUMBER_CHARS:
@@ -228,11 +243,7 @@ class _Book:
         if isinstance(number, float) and not (-1e308 < number < 1e308):
             return _ERROR
         if style in self.dates:
-            from openpyxl.utils.datetime import MAC_EPOCH, WINDOWS_EPOCH, from_excel
-            try:
-                return from_excel(number, MAC_EPOCH if self.date1904 else WINDOWS_EPOCH, timedelta=style in self.durations)
-            except (ValueError, OverflowError):
-                return _ERROR
+            return moment(number, self.date1904, style in self.durations)
         return number
 
     def rows(self, part, on_row):
@@ -305,7 +316,7 @@ class _Book:
                 raw = "".join(texts["v"])
                 if formula and not raw and not (kind == "str" and has_value):
                     uncalculated, first = uncalculated + 1, first or ref
-                value = self._cell(kind, style, raw, "".join(texts["t"]).replace("x005F_", ""))
+                value = self._cell(kind, style, raw, _unescape("".join(texts["t"])))
                 if value is not None and value != "":
                     if isinstance(value, str) and value is not _ERROR:
                         texts_held += len(value)
@@ -369,6 +380,24 @@ class _Book:
         return chosen[0][1]
 
 
+def moment(number, date1904, duration):
+    """The date, time or duration behind the number of a cell, or _ERROR where there is none (Excel shows ##### for those). For both formats."""
+    from openpyxl.utils.datetime import MAC_EPOCH, WINDOWS_EPOCH, from_excel
+    if number < 0 and not duration:
+        return _ERROR
+    try:
+        return from_excel(number, MAC_EPOCH if date1904 else WINDOWS_EPOCH, timedelta=duration)
+    except (ValueError, OverflowError):
+        return _ERROR
+
+
+def _duration(v):
+    """36:00:00, the way Excel shows it, not Python's "1 day, 12:00:00"."""
+    seconds = round(v.total_seconds())
+    minutes, second = divmod(abs(seconds), 60)
+    return f"{'-' if seconds < 0 else ''}{minutes // 60:02}:{minutes % 60:02}:{second:02}"
+
+
 def _value(v):
     """One cell as the rest of the program expects it: None, str, bool, int or Decimal."""
     if v is None or isinstance(v, (bool, int)):
@@ -385,6 +414,8 @@ def _value(v):
         return v.isoformat()
     if isinstance(v, time):
         return v.isoformat(timespec="seconds")
+    if isinstance(v, timedelta):
+        return _duration(v)
     return str(v)
 
 
@@ -416,7 +447,7 @@ class TableRows:
             self.issues.append((n, f"expected {width} fields, found {len(values)}"))
             return
         if errors:
-            self.issues.append((n, f"the cell in column {header[min(errors)][:80]!r} holds an Excel error instead of a value"))     # repeated per row
+            self.issues.append((n, f"the cell in column {header[min(errors)][:80]!r} holds an Excel error or an impossible date instead of a value"))     # repeated per row
             return
         clean = [v.strip() if isinstance(v, str) else v for v in values]
         if any(isinstance(a, str) and a != b for a, b in zip(values, clean)):

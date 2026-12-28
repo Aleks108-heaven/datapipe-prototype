@@ -7,8 +7,7 @@ import re
 import traceback
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
-from decimal import Decimal
+from datetime import datetime, timezone
 from pathlib import Path
 
 import duckdb
@@ -318,6 +317,11 @@ def _column_lines(doc):
     return lines
 
 
+def _md(value):
+    """A value inside a Markdown table: a | would start a new cell, a line break would end the table."""
+    return re.sub(r"[\r\n]+", " ", str(value)).replace("|", "\\|")
+
+
 def _write_report(run_dir, doc):
     lines = [f"# Run {doc['run_id']}", "", f"**Status:** {doc['status']}", ""]
     for r in doc["reasons"]:
@@ -351,9 +355,9 @@ def _write_report(run_dir, doc):
             lines += ["No metrics file was chosen for this run, so there are no totals or groupings here. The table above describes each column; "
                       "to get totals, choose a metrics file (for example examples/analysis_sales.json) and run again."]
         for name, m in doc["results"]["metrics"].items():
-            lines += ["", f"### {name}", "| " + " | ".join(m["columns"]) + " |",
+            lines += ["", f"### {name}", "| " + " | ".join(map(_md, m["columns"])) + " |",
                       "|" + "---|" * len(m["columns"])]
-            lines += ["| " + " | ".join(str(v) for v in row) + " |" for row in m["rows"]]
+            lines += ["| " + " | ".join(map(_md, row)) + " |" for row in m["rows"]]
         lines += ["", f"results sha256: {doc['results_sha256']}"]
     (run_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -394,8 +398,9 @@ def signoff(workdir, run_id, reviewer, note=""):
 
     def only_once(records):
         # asked while the log is locked: two confirmations sent at the same moment cannot both pass the file check above
-        if any(r["event"] == "signoff" and r["run_id"] == run_id for r in records):
-            taken.append(True)
+        earlier = next((r for r in records if r["event"] == "signoff" and r["run_id"] == run_id), None)
+        if earlier is not None:
+            taken.append(earlier)
             raise DataPipeError("run has already been signed off")
 
     try:
@@ -404,9 +409,30 @@ def signoff(workdir, run_id, reviewer, note=""):
             actor=reviewer, guard=only_once)
     except DataPipeError:
         if taken:
+            if taken[0]["data"].get("results_sha256") == doc["results_sha256"]:
+                try:
+                    _write_signoff(run_dir, taken[0])       # the program was stopped between the log and this file: the run is confirmed, so show it
+                except OSError:
+                    pass
             _refuse_signoff(workdir, run_id, reviewer, "run has already been signed off")
         raise
-    out = {"run_id": run_id, "reviewer": reviewer, "ts": rec["ts"], "results_sha256": doc["results_sha256"],
-           "audit_hash": rec["hash"], "note": note[:500], "same_person": same}
-    (run_dir / "signoff.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+    return _write_signoff(run_dir, rec)
+
+
+def _write_signoff(run_dir, rec):
+    """signoff.json, from the audit record that decides it. Written whole and put in place in one step; what it says can always be made again from
+    the log, so when another process is doing the same at this moment, one of the two is enough."""
+    data = rec["data"]
+    out = {"run_id": rec["run_id"], "reviewer": rec["actor"], "ts": rec["ts"], "results_sha256": data["results_sha256"],
+           "audit_hash": rec["hash"], "note": data.get("note", ""), "same_person": bool(data.get("same_person"))}
+    target = run_dir / "signoff.json"
+    tmp = run_dir / f"signoff-{uuid.uuid4().hex}.tmp"
+    try:
+        tmp.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, target)
+    except OSError:
+        if not target.exists():
+            raise
+    finally:
+        tmp.unlink(missing_ok=True)
     return out

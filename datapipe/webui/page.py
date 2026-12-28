@@ -573,7 +573,10 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     // One card per schema column. The order is fixed from the server's verdicts (not from the reviewer's clicks), so cards never
     // jump while you work: needs a decision / required but unmapped, then refused, then optional unmapped, then verified.
     var itemFor = {};
-    p.items.forEach(function (i) { itemFor[i.target] = i; });
+    p.items.forEach(function (i) {                                     // two file columns proposed for one target: the one that counts, not the refused claim
+      var had = itemFor[i.target];
+      if (!had || (had.status === 'rejected' && i.status !== 'rejected')) itemFor[i.target] = i;
+    });
     var schemaCols = p.target_schema.columns.slice();
     p.items.forEach(function (i) {                                     // a proposed target the schema does not list must still be visible
       if (!schemaCols.some(function (c) { return c.name === i.target; })) schemaCols.push({ name: i.target, required: false });

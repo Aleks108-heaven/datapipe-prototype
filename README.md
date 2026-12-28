@@ -189,7 +189,7 @@ Scope: the whole code base, by reading the code and by running working attacks a
 
 ## Project status
 
-**Stage:** working prototype, demo-ready. Core pipeline, three policy tiers, LLM-assisted mapping (offline heuristic, Anthropic, and any OpenAI-compatible local/hosted model), browser review UI and CI are built and tested (575 tests; CI runs Linux, Windows and macOS on Python 3.11, 3.13 and 3.14). Not production-ready: see "Known limitations".
+**Stage:** working prototype, demo-ready. Core pipeline, three policy tiers, LLM-assisted mapping (offline heuristic, Anthropic, and any OpenAI-compatible local/hosted model), browser review UI and CI are built and tested (more than 1,000 tests; CI runs Linux, Windows and macOS on Python 3.11, 3.14 and 3.15). Not production-ready: see "Known limitations".
 
 **Roadmap**
 

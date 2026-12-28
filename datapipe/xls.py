@@ -9,12 +9,13 @@ import io
 import time as clock
 
 from .errors import IngestError
-from .xlsx import (HEADER_SECONDS, MAX_CELL_CHARS, MAX_READ_SECONDS, MAX_UNPACKED_BYTES, TOO_LARGE, TableRows, _HEADER_LOCK,
-                   _value)
+from .xlsx import (HEADER_SECONDS, MAX_CELL_CHARS, MAX_READ_SECONDS, MAX_UNPACKED_BYTES, TOO_LARGE, TableRows, _ERROR, _HEADER_LOCK,
+                   _value, moment)
 
 MAX_XLS_BYTES = 64 * 1024 ** 2                # an .xls holds 65,536 rows at most; a real one is far smaller than this
 MAX_HEADER_BYTES = 16 * 1024 ** 2             # the look at the column names while a form is being filled in
 MAX_SHEETS = 1_000
+_DURATION = 100                               # our own kind of cell beside xlrd's (0 to 6): a duration, such as 36:00 in the format [h]:mm
 _TOO_BIG = "this .xls file is larger than 64 MB; open it in Excel and save it as .xlsx or CSV UTF-8"
 _TOO_SLOW = "this .xls file takes too long to read; open it in Excel and save it as .xlsx or CSV UTF-8"
 
@@ -37,7 +38,19 @@ def _open(data):
         raise IngestError(_UNREADABLE)
     if len(book.sheet_names()) > MAX_SHEETS:
         raise IngestError(TOO_LARGE)
+    _mark_durations(book)
     return book
+
+
+def _mark_durations(book):
+    """xlrd calls a duration a date and hands out its number only, so 36:00 would read as noon on 1 January 1900. The sheets, which are read after
+    this, take the kind of a number from this table of the workbook."""
+    from openpyxl.styles.numbers import is_date_format, is_timedelta_format
+    for xf in book.xf_list:
+        known = book.format_map.get(xf.format_key)
+        code = known.format_str if known else None
+        if is_date_format(code) and is_timedelta_format(code):
+            book._xf_index_to_xl_type_map[xf.xf_index] = _DURATION
 
 
 class _Limits:
@@ -60,8 +73,6 @@ class _Limits:
 def _rows(sheet, datemode, limits):
     """(cells, columns holding an error) for each row that has anything in it."""
     import xlrd
-    from openpyxl.utils.datetime import MAC_EPOCH, WINDOWS_EPOCH, from_excel
-    epoch = MAC_EPOCH if datemode else WINDOWS_EPOCH
     for r in range(sheet.nrows):
         if not r % 1000:
             limits.check_time()
@@ -69,8 +80,11 @@ def _rows(sheet, datemode, limits):
         for c, (kind, value) in enumerate(zip(sheet.row_types(r), sheet.row_values(r))):
             if kind in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK) or value == "":
                 cells.append(None)
-            elif kind == xlrd.XL_CELL_DATE:
-                cells.append(from_excel(value, epoch))
+            elif kind in (xlrd.XL_CELL_DATE, _DURATION):
+                when = moment(value, bool(datemode), kind == _DURATION)
+                cells.append(when)
+                if when is _ERROR:
+                    errors.add(c)
             elif kind == xlrd.XL_CELL_BOOLEAN:
                 cells.append(bool(value))
             elif kind == xlrd.XL_CELL_ERROR:
