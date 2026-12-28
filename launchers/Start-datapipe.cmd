@@ -5,6 +5,11 @@ rem That folder is set up again when Python was updated and the old one no longe
 rem Nothing is run from the folder this file happens to lie in (a Downloads folder may hold a file named like a program or a module).
 setlocal
 set "HERE=%~dp0"
+rem is this file inside a copy of datapipe? A file named pyproject.toml above a downloaded launcher may belong to anything.
+set "COPY="
+for %%D in ("%HERE%.") do if /i "%%~nxD"=="launchers" if exist "%HERE%..\requirements\runtime.txt" (
+  findstr /b /c:"name = \"datapipe\"" "%HERE%..\pyproject.toml" >nul 2>nul && set "COPY=1"
+)
 set "NoDefaultCurrentDirectoryInExePath=1"
 set "PYTHONSAFEPATH=1"
 set "ROOT=%USERPROFILE%\datapipe"
@@ -20,7 +25,7 @@ if /i "%~1"=="update" goto :setup
 if not errorlevel 1 goto :start
 if exist "%ENV%\pyvenv.cfg" (
   echo Python has changed since the last start, so datapipe has to be set up again. Your files and results are not touched.
-  if not exist "%HERE%..\pyproject.toml" (
+  if not defined COPY (
     echo This downloads datapipe from github.com/Aleks108-heaven/datapipe-prototype. Close this window if you do not want that.
     pause
   )
@@ -42,7 +47,8 @@ rem folder when it is a copy of the repository, else from GitHub.
 set "REPO=Aleks108-heaven/datapipe-prototype"
 set "SRC=https://github.com/%REPO%/archive/refs/heads/main.zip"
 set "LOCK=https://raw.githubusercontent.com/%REPO%/main/requirements/runtime.txt"
-if exist "%HERE%..\pyproject.toml" (
+if defined COPY (
+  echo Installing from the copy of datapipe above this file.
   set "SRC=%HERE%.."
   set "LOCK=%HERE%..\requirements\runtime.txt"
 )

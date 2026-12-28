@@ -263,6 +263,28 @@ def test_a_shared_text_number_below_zero_never_gives_another_cells_text(tmp_path
         read_source(with_sheet(tmp_path, bad), max_bytes=BIG)
 
 
+def test_memory_is_counted_by_the_width_of_the_table_not_only_by_rows(tmp_path):
+    """Security review: a wide header over many nearly empty rows took far more memory than the rows' count suggested."""
+    path = book(tmp_path / "wide.xlsx", ("S", [[f"c{i}" for i in range(2000)]] + [[1]] * 3000))
+    with pytest.raises(IngestError, match="memory"):
+        read_source(path, max_bytes=BIG, max_memory_bytes=200 * 1024 ** 2)
+
+
+def test_the_table_the_header_implies_is_capped_as_well(tmp_path, monkeypatch):
+    monkeypatch.setattr("datapipe.xlsx.MAX_SHEET_CELLS", 1000)
+    path = book(tmp_path / "wide.xlsx", ("S", [[f"c{i}" for i in range(100)]] + [[1]] * 20))          # 120 cells filled, 2000 in the table
+    with pytest.raises(IngestError, match="too large"):
+        read_source(path, max_bytes=BIG, max_memory_bytes=BIG)
+
+
+def test_the_column_names_are_read_within_the_same_limits(tmp_path):
+    from datapipe.xlsx import read_header
+    path = book(tmp_path / "ok.xlsx", ("S", [["a", " b "], [1, 2]]))
+    assert read_header(path, max_bytes=BIG, max_memory_bytes=BIG) == ["a", "b"]
+    with pytest.raises(IngestError, match="too large"):
+        read_header(path, max_bytes=100, max_memory_bytes=BIG)
+
+
 def test_a_cell_written_in_very_many_pieces_is_read_quickly(tmp_path):
     cell = b'<row r="3"><c r="A3" t="inlineStr"><is><t>' + b"&amp;" * 30_000 + b"</t></is></c></row>"
     rows = [["a"]] + [["x" * 30_000] for _ in range(40)]                    # more than a million characters before the pieces arrive

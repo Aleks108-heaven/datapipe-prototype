@@ -11,6 +11,7 @@ was a way around the check."""
 import io
 import posixpath
 import re
+import threading
 import time as clock
 import zipfile
 from datetime import date, datetime, time, timedelta
@@ -28,6 +29,8 @@ MAX_SHEET_CELLS = 100_000_000                 # cells in the file plus the gaps 
 MAX_ROW_BYTES = 64 * 1024 ** 2                # text of one row, and the most the XML reader may be given without finishing anything
 MAX_CELL_CHARS = 1_000_000                    # Excel itself stops at 32,767
 MAX_READ_SECONDS = 600
+HEADER_SECONDS = 60                           # the look at the column names that the page asks for while a form is being filled in
+_HEADER_LOCK = threading.Lock()               # one at a time: each holds a whole workbook
 NOT_A_WORKBOOK = "this file ends in .xlsx but is not an Excel workbook (it may be damaged, or another kind of file that was renamed)"
 TOO_LARGE = "this workbook is too large to read once unpacked; save the sheet as CSV UTF-8 instead (a CSV file can be any size)"
 TOO_SPREAD = ("this sheet claims more rows or cells than a table can have (a few cells very far from the rest do this); delete the empty rows "
@@ -102,6 +105,7 @@ class _Book:
         if sum(i.file_size for i in self.zip.infolist()) > MAX_UNPACKED_BYTES:
             raise IngestError(TOO_LARGE)
         self.deadline = deadline
+        self.memory = max_memory_bytes
         held = MAX_WHOLE_BYTES if max_memory_bytes is None else min(MAX_WHOLE_BYTES, max_memory_bytes // 8)     # text takes several times its size
         try:
             relations = self._relations()
@@ -225,6 +229,7 @@ class _Book:
         previous, total, uncalculated, first = 0, 0, 0, None
         row, cell, buffer = None, None, None               # cell: [reference, column, type, style, formula?, value?, {"v": [...], "t": [...]}]
         held = in_cell = 0                                  # characters of the row and of the cell, counted as they arrive
+        inline = 0                                          # characters of texts written into the sheet itself: each cell holds its own copy
         phonetic = False
 
         def start(tag, attributes):
@@ -264,10 +269,10 @@ class _Book:
                     buffer = cell[6]["t"]
 
         def data(text):
-            nonlocal held, in_cell
+            nonlocal held, in_cell, inline
             if buffer is not None:
-                held, in_cell = held + len(text), in_cell + len(text)
-                if held > MAX_ROW_BYTES or in_cell > MAX_CELL_CHARS:
+                held, in_cell, inline = held + len(text), in_cell + len(text), inline + len(text)
+                if held > MAX_ROW_BYTES or in_cell > MAX_CELL_CHARS or self.memory is not None and inline > self.memory // 4:
                     raise IngestError(TOO_LARGE)
                 buffer.append(text)
 
@@ -375,8 +380,10 @@ def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
             width = len(header)
             return
         n += 1
-        if n % _MEM_CHECK_EVERY == 0:
+        if n % max(1, min(_MEM_CHECK_EVERY, 200_000 // width)) == 0:          # a row takes the header's width however little of it is filled
             _check_memory(n, width, max_memory_bytes, partial=True)
+        if n * width > MAX_SHEET_CELLS:
+            raise IngestError(TOO_LARGE)
         if len(values) > width:
             issues.append((n, f"expected {width} fields, found {len(values)}"))
             return
@@ -416,11 +423,18 @@ def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
     return RawTable("xlsx", header, rows, numbers, issues, warnings)
 
 
-def read_header(path):
+def read_header(path, *, max_bytes, max_memory_bytes):
     """Only the column names, for the check that a schema fits the file."""
-    with open(path, "rb") as fh:
-        data = fh.read()
-    book = _Book(data, None, clock.monotonic() + MAX_READ_SECONDS)
+    with _HEADER_LOCK:
+        with open(path, "rb") as fh:
+            data = fh.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            raise IngestError("this workbook is too large to read once unpacked; save the sheet as CSV UTF-8 instead (a CSV file can be any size)")
+        return _header(data, max_memory_bytes)
+
+
+def _header(data, max_memory_bytes):
+    book = _Book(data, max_memory_bytes, clock.monotonic() + HEADER_SECONDS)
     names = []
 
     def first(cells, _):
