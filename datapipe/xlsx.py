@@ -30,6 +30,7 @@ MAX_SHEET_CELLS = 100_000_000                 # cells in the file plus the gaps 
 MAX_ROW_BYTES = 64 * 1024 ** 2                # text of one row, and the most the XML reader may be given without finishing anything
 MAX_CELL_CHARS = 1_000_000                    # Excel itself stops at 32,767
 MAX_NUMBER_CHARS = 100                        # Excel writes a number in about two dozen; thousands of digits are only there to fill memory
+MAX_FORMAT_CHARS = 255                        # Excel's own limit for a number format
 MAX_READ_SECONDS = 600
 HEADER_SECONDS = 60                           # the look at the column names that the page asks for while a form is being filled in
 _HEADER_LOCK = threading.Lock()               # one at a time: each holds a whole workbook
@@ -197,7 +198,7 @@ class _Book:
 
     def _formats(self, part, limit):
         """(numbers of the cell styles that show a date or time, those that show a duration)."""
-        from openpyxl.styles.numbers import BUILTIN_FORMATS, is_date_format, is_timedelta_format
+        from openpyxl.styles.numbers import BUILTIN_FORMATS
         custom, styles, inside = {}, [], None
 
         def start(tag, attributes):
@@ -216,8 +217,8 @@ class _Book:
 
         _stream(self.zip, part, start, end, limit=limit, deadline=self.deadline)
         codes = [custom.get(n, BUILTIN_FORMATS.get(n, "General")) for n in styles]
-        return ({i for i, code in enumerate(codes) if is_date_format(code)},
-                {i for i, code in enumerate(codes) if is_timedelta_format(code)})
+        kinds = format_kinds(codes)
+        return ({i for i, code in enumerate(codes) if kinds[code][0]}, {i for i, code in enumerate(codes) if kinds[code][1]})
 
     def _cell(self, kind, style, raw, inline):
         """The value of one cell, or _ERROR."""
@@ -378,6 +379,13 @@ class _Book:
             warnings.append(f"the workbook has several sheets with data; only the first one, {chosen[0][0]!r}, was read "
                             "(for another one, make it the first sheet, or use --table on the command line)")
         return chosen[0][1]
+
+
+def format_kinds(codes):
+    """{format: (shows a date or time, shows a duration)}, each different format looked at once: a small file can have millions of cell styles that
+    all name the same one. Excel allows 255 characters in a format; a longer one is not taken for a date."""
+    from openpyxl.styles.numbers import is_date_format, is_timedelta_format
+    return {code: (is_date_format(code), is_timedelta_format(code)) if len(code) <= MAX_FORMAT_CHARS else (False, False) for code in set(codes)}
 
 
 def moment(number, date1904, duration):

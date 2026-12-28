@@ -10,7 +10,7 @@ import time as clock
 
 from .errors import IngestError
 from .xlsx import (HEADER_SECONDS, MAX_CELL_CHARS, MAX_READ_SECONDS, MAX_UNPACKED_BYTES, TOO_LARGE, TableRows, _ERROR, _HEADER_LOCK,
-                   _value, moment)
+                   _value, format_kinds, moment)
 
 MAX_XLS_BYTES = 64 * 1024 ** 2                # an .xls holds 65,536 rows at most; a real one is far smaller than this
 MAX_HEADER_BYTES = 16 * 1024 ** 2             # the look at the column names while a form is being filled in
@@ -45,11 +45,11 @@ def _open(data):
 def _mark_durations(book):
     """xlrd calls a duration a date and hands out its number only, so 36:00 would read as noon on 1 January 1900. The sheets, which are read after
     this, take the kind of a number from this table of the workbook."""
-    from openpyxl.styles.numbers import is_date_format, is_timedelta_format
+    codes = {key: known.format_str or "" for key, known in book.format_map.items()}
+    kinds = format_kinds(codes.values())
+    durations = {key for key, code in codes.items() if kinds[code] == (True, True)}
     for xf in book.xf_list:
-        known = book.format_map.get(xf.format_key)
-        code = known.format_str if known else None
-        if is_date_format(code) and is_timedelta_format(code):
+        if xf.format_key in durations:
             book._xf_index_to_xl_type_map[xf.xf_index] = _DURATION
 
 

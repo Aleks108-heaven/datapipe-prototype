@@ -72,6 +72,24 @@ def test_an_impossible_date_costs_its_row_and_not_the_file(make, parse):
     assert [n for n, _ in table.structural_issues] == [1, 3] and all("impossible date" in why for _, why in table.structural_issues)
 
 
+def test_each_number_format_is_looked_at_once_and_an_overlong_one_not_at_all(monkeypatch):
+    """Millions of cell styles can name one format, and a format can be made long enough to keep the check busy for hours."""
+    from types import SimpleNamespace
+    from openpyxl.styles import numbers
+    from datapipe import xls, xlsx
+    seen = []
+    real = numbers.is_date_format
+    monkeypatch.setattr(numbers, "is_date_format", lambda code: seen.append(code) or real(code))
+    long = "[h]:mm" + "[" * 300
+    assert xlsx.format_kinds(["[h]:mm"] * 1000 + [long]) == {"[h]:mm": (True, True), long: (False, False)}
+    assert seen == ["[h]:mm"]
+    seen.clear()
+    book = SimpleNamespace(format_map={7: SimpleNamespace(format_str="[h]:mm"), 8: SimpleNamespace(format_str="0.00")}, _xf_index_to_xl_type_map={},
+                           xf_list=[SimpleNamespace(xf_index=i, format_key=7 + i % 3) for i in range(1000)])
+    xls._mark_durations(book)
+    assert sorted(seen) == ["0.00", "[h]:mm"] and set(book._xf_index_to_xl_type_map) == set(range(0, 1000, 3))
+
+
 def test_a_negative_duration_keeps_its_sign():
     from datapipe.xlsx import _value
     assert [_value(timedelta(hours=h)) for h in (-1, -30.5, 0)] == ["-01:00:00", "-30:30:00", "00:00:00"]
