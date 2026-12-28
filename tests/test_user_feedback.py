@@ -321,3 +321,25 @@ def test_an_analysts_tables_are_made_on_the_page(app, page):
     assert page.evaluate("window.__i18nMissing") == []
     assert page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1
 
+
+
+def test_hints_say_what_can_be_done_with_a_file_and_make_the_table(app, page):
+    from playwright.sync_api import expect
+    rows = "".join(f"{i},{'f' if i % 2 else 'm'},{'yes' if i % 2 else 'no'},{20 + i},2026-0{1 + i % 3}-05\n" for i in range(1, 41))
+    (app.data / "people.csv").write_text("id,sex,answer,age,joined\n" + rows, encoding="utf-8")
+    pick(page, "#run-file", "people.csv")
+    page.select_option("#run-policy", "low")
+    page.locator("#run-draft").click()
+    save_schema(page)
+    page.locator("#run-go").click()
+    hints = page.locator("#hints")
+    expect(hints).to_be_visible(timeout=60000)
+    for said in ("linked?", "differ between the groups", "month by month"):
+        expect(hints).to_contain_text(said)
+    assert "Does id differ" not in hints.inner_text()                            # a row number is not something to compare
+    hints.locator("li", has_text="linked?").get_by_role("button").click()
+    expect(page.locator("#table-out")).to_contain_text("chi-square")
+    expect(page.locator("#table-out")).to_contain_text("probably linked")
+    assert page.locator("#table-kind").input_value() == "crosstab"
+    hints.locator("li", has_text="month by month").get_by_role("button").click()
+    expect(page.locator("#table-out")).to_contain_text("2026-02")

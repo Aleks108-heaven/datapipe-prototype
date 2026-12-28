@@ -342,6 +342,10 @@ def _crosstab(data, column, by, **_):
                      f"Cramér's V {num(strength, 3)}")
         if small > 0.2 * cells:
             notes.append("many cells expect fewer than 5 cases, so do not rely on this chi-square test")
+        elif p < 0.05:
+            notes.append("in plain words: a difference this large would rarely happen by chance, so the two columns are probably linked")
+        else:
+            notes.append("in plain words: a difference like this often happens by chance, so these rows do not show that the two columns are linked")
     return {"title": f"{column} × {by}", "subtitle": " / ".join(filter(None, (data.question(column), data.question(by)))),
             "columns": [column] + [data.show(by, y) for y in across] + [_TOTAL], "rows": rows, "notes": notes, "chart": chart}
 

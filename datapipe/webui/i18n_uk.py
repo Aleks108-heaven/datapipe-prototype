@@ -576,6 +576,17 @@ UI = {
     "Making the presentation…": "Створюю презентацію…",
     "The presentation was saved to your Downloads folder: {0}": "Презентацію збережено в папку «Завантаження»: {0}",
     "The SPSS file says its weights are in the column {0}, so it is chosen below.": "У файлі SPSS зазначено, що ваги — у стовпці {0}, тому нижче вибрано саме його.",
+    "How many answers of each kind are in {0}: a count and a percent.": "Скільки яких відповідей у колонці {0}: кількість і відсоток.",
+    "Are {0} and {1} linked? A cross-table with a chi-square test, which says whether the difference could be chance.": "Чи пов’язані {0} і {1}? Перехресна таблиця з перевіркою хі-квадрат, яка показує, чи могла різниця вийти випадково.",
+    "With a weight there is no chi-square test: choose “No weight” to see it.": "З вагою хі-квадрат не рахується: виберіть «Без ваги», щоб його побачити.",
+    "The same in SPSS: Analyze → Descriptive Statistics → Crosstabs → Statistics → Chi-square.": "Те саме в SPSS: Analyze → Descriptive Statistics → Crosstabs → Statistics → Chi-square.",
+    "Does {0} differ between the groups of {1}? The average and the median of each group.": "Чи відрізняється {0} між групами колонки {1}? Середнє та медіана кожної групи.",
+    "How it changes month by month, by the dates in {0}.": "Як усе змінюється по місяцях, за датами з колонки {0}.",
+    "{0} is empty in {1} row(s). If it must be filled in, say so in the rules of the columns and run the file again.": "У колонці {0} порожніх рядків: {1}. Якщо вона обов’язкова, позначте це в правилах колонок і запустіть файл ще раз.",
+    "What can be done with this file": "Що можна зробити з цим файлом",
+    "Show: {0}": "Показати: {0}",
+    "Show": "Показати",
+    "A table that is shown can be added to a PowerPoint presentation.": "Показану таблицю можна додати до презентації PowerPoint.",
 }
 
 # Sentences written by the server (and by the pipeline, for the reasons of a run). Where a sentence carries a value, the value is {0}.
@@ -882,6 +893,8 @@ SERVER = {
     "slide {0} of the design has a tag that is not known or not alone in its box: {1}": "слайд {0} оформлення має невідому мітку або мітку, що стоїть у полі не сама: {1}",
     "slide {0} of the design: the table has {1} columns, too many for one box (at most {2})": "слайд {0} оформлення: у таблиці стовпців: {1}, забагато для одного поля (щонайбільше {2})",
     "slide {0} of the design: a table of {1} rows does not fit below its tag; move the box up or choose a column with fewer values": "слайд {0} оформлення: таблиця з {1} рядків не вміщується під міткою; підніміть поле або виберіть стовпець із меншою кількістю значень",
+    "in plain words: a difference this large would rarely happen by chance, so the two columns are probably linked": "простими словами: така велика різниця рідко виходить випадково, тож дві колонки, найімовірніше, пов’язані",
+    "in plain words: a difference like this often happens by chance, so these rows do not show that the two columns are linked": "простими словами: така різниця часто виходить випадково, тож ці рядки не показують зв’язку між двома колонками",
 }
 
 UK = {**UI, **SERVER}

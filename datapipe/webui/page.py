@@ -111,6 +111,9 @@ dl.meta dd{margin:0;overflow-wrap:anywhere}
 @media (max-width:520px){dl.meta{grid-template-columns:1fr}dl.meta dt{margin-top:var(--s2)}.titlerow{flex-wrap:wrap}}
 details{margin:var(--s2) 0 0}
 summary{cursor:pointer;color:var(--accent);padding:var(--s2) 0}
+#hints ul{list-style:none;padding:0;max-width:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,19rem),1fr));gap:var(--s2);margin:var(--s2) 0}
+#hints li{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s2);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--s3)}
+#hints .hint-go{margin-top:auto}
 pre{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:var(--s2);overflow:auto;max-height:320px;font:var(--fs-xs)/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;min-width:80px;flex:1}
 .bar>span{display:block;height:100%;background:var(--accent)}
@@ -195,7 +198,8 @@ table.metric th{color:var(--muted);font-weight:600}
 .viewswitch{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3);align-items:center;margin:0 0 var(--s3)}
 .viewswitch .seg{margin-top:0}
 .viewswitch .seg button{min-height:var(--tap-sm);padding:var(--s1) var(--s4)}
-.simple .runfields{grid-template-columns:minmax(0,1fr);max-width:var(--measure);gap:var(--s4)}      /* one step under the other, read from top to bottom */
+.simple .runfields{grid-template-columns:minmax(0,1fr);max-width:var(--measure);gap:var(--s4)}      /* a narrow window: one step under the other */
+@media (min-width:900px){#run-form.simple .runfields{grid-template-columns:repeat(3,minmax(0,1fr));max-width:none;align-items:start}}      /* a wide one: the three steps side by side, left to right */
 .simple .runfield>label.f{font-size:1rem;font-weight:650;color:var(--text);margin-bottom:var(--s1)}
 .nextstep{border-left:3px solid var(--accent);padding:var(--s1) var(--s3);margin:var(--s3) 0}
 .nextstep p{margin:var(--s1) 0}
@@ -1561,10 +1565,52 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         .catch(function (e) { clear(out); err.textContent = e.message; })
         .then(function () { make.disabled = false; });
     });
+    // What can be done with this file: plain rules over the kinds of the columns and how many different values each has.
+    function hintList() {
+      var profile = r.profile || {};
+      function stat(n) { return profile[n] || {}; }
+      var groups = names.filter(function (n) { var d = stat(n).distinct; return kinds[n] !== 'date' && d >= 2 && d <= 10 && n !== declared; });
+      var measures = numbers.filter(function (n) { return n !== declared && stat(n).distinct > 1 && !/(^|[_ ])(id|no|num|code)($|[_ ])|№/i.test(n); });
+      measures.sort(function (a, b) { return stat(b).distinct - stat(a).distinct; });
+      var day = dates.filter(function (n) { return stat(n).distinct > 1; })[0];
+      var list = [];
+      if (groups.length) list.push({ spec: { kind: 'frequencies', column: groups[0] },
+        text: t('How many answers of each kind are in {0}: a count and a percent.', show(groups[0])) });
+      if (groups.length > 1) list.push({ spec: { kind: 'crosstab', column: groups[0], by: groups[1] },
+        text: t('Are {0} and {1} linked? A cross-table with a chi-square test, which says whether the difference could be chance.', show(groups[0]), show(groups[1])),
+        more: declared ? t('With a weight there is no chi-square test: choose “No weight” to see it.')
+          : (r.sav ? t('The same in SPSS: Analyze → Descriptive Statistics → Crosstabs → Statistics → Chi-square.') : '') });
+      var measure = measures.filter(function (n) { return groups.some(function (g) { return g !== n; }); })[0];
+      if (measure) {
+        var by = groups.filter(function (g) { return g !== measure; })[0];
+        list.push({ spec: { kind: 'groups', value: measure, column: by },
+          text: t('Does {0} differ between the groups of {1}? The average and the median of each group.', show(measure), show(by)) });
+      }
+      if (day) list.push({ spec: { kind: 'months', column: day }, text: t('How it changes month by month, by the dates in {0}.', show(day)) });
+      names.filter(function (n) { return stat(n).nulls > 0; }).slice(0, 3).forEach(function (n) {
+        list.push({ text: t('{0} is empty in {1} row(s). If it must be filled in, say so in the rules of the columns and run the file again.', show(n), stat(n).nulls) });
+      });
+      if (!list.length) return null;
+      return h('details', { id: 'hints', open: 'open' }, h('summary', { text: t('What can be done with this file') }),
+        h('ul', { class: 'small' }, list.map(function (hint) {
+          return h('li', null, h('span', { text: hint.text }), hint.more ? h('span', { class: 'muted', text: hint.more }) : null,
+            hint.spec ? h('button', { type: 'button', class: 'secondary small hint-go', 'aria-label': t('Show: {0}', hint.text), text: t('Show'),
+              onclick: function () { follow(hint.spec); } }) : null);
+        })),
+        h('p', { class: 'small muted', text: t('A table that is shown can be added to a PowerPoint presentation.') }));
+    }
+    function follow(spec) {
+      if (make.disabled) return;
+      kind.value = spec.kind;
+      choose();
+      Object.keys(spec).forEach(function (key) { if (key !== 'kind' && controls[key]) controls[key].value = spec[key]; });
+      make.click();
+      make.scrollIntoView({ block: 'nearest' });
+    }
     return h('div', { class: 'card', id: 'run-tables' }, h('h3', { text: t('Tables and calculations') }),
       h('p', { class: 'small muted', text: t('Counted from the rows that passed every check. Personal columns that are masked are not offered.') }),
       declared ? h('p', { class: 'small muted', id: 'table-weight-note', text: t('The SPSS file says its weights are in the column {0}, so it is chosen below.', show(declared)) }) : null,
-      fields, h('div', { class: 'btns' }, make), err, out, deckBox);
+      hintList(), fields, h('div', { class: 'btns' }, make), err, out, deckBox);
   }
 
   function columnsCard(r) {
