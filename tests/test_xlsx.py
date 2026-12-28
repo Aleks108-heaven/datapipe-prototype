@@ -92,9 +92,12 @@ def test_a_title_above_the_table_is_explained(tmp_path):
         read_source(path, max_bytes=BIG)
 
 
+OLD_OFFICE_FILE = bytes.fromhex("d0cf11e0 a1b11ae1")           # how every file of the old Office formats begins
+
+
 @pytest.mark.parametrize("data,said", [
     (b"a,b\n1,2\n", "not an Excel workbook"), (b"PK\x03\x04broken", "not an Excel workbook"),
-    (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\x00" * 64, "protected with a password"), (b"%PDF-1.7\x00\x00", "PDF document")])
+    (OLD_OFFICE_FILE + bytes(64), "or is an old .xls file"), (b"%PDF-1.7\x00\x00", "PDF document")])
 def test_what_is_not_a_workbook_is_named(data, said, write):
     with pytest.raises(IngestError, match=said):
         read_source(write("x.xlsx", data), max_bytes=BIG)
@@ -146,67 +149,68 @@ def rewrite(path, out, change):
     return out
 
 
-@pytest.mark.parametrize("row", [b'<row r="2000000000"><c r="A2000000000"><v>1</v></c></row>', b'<row r="3"><c r="ZZZ3"><v>1</v></c></row>'])
-def test_a_tiny_file_cannot_make_the_reader_invent_billions_of_cells(row, tmp_path):
-    """Found by a security review: an empty row costs nothing in the file and was made up, one by one, by the reader."""
-    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
-    sheet = "xl/worksheets/sheet1.xml"
-    far = rewrite(path, tmp_path / "far.xlsx", lambda p: p.__setitem__(sheet, p[sheet].replace(b"</sheetData>", row + b"</sheetData>")))
+SHEET = "xl/worksheets/sheet1.xml"
+
+
+def with_sheet(tmp_path, change, rows=(["a"], [1])):
+    path = book(tmp_path / "ok.xlsx", ("S", [list(r) for r in rows]))
+    return rewrite(path, tmp_path / "changed.xlsx", lambda p: p.__setitem__(SHEET, change(p[SHEET])))
+
+
+def added(xml):
+    return lambda s: s.replace(b"</sheetData>", xml + b"</sheetData>")
+
+
+@pytest.mark.parametrize("row", [b'<row r="2000000000"><c r="A2000000000"><v>1</v></c></row>', b'<row r="3"><c r="ZZZ3"><v>1</v></c></row>',
+                                 b'<row r="2"><c r="A2"><v>1</v></c></row>', b'<row r="3">' + b"<c/>" * 20_000 + b"</row>"])
+def test_a_tiny_file_cannot_claim_more_than_a_table_holds(row, tmp_path):
+    """Found by a security review: a row far from the others cost nothing in the file and a great deal to read."""
     started = time.monotonic()
     with pytest.raises(IngestError, match="more rows or cells than a table can have"):
-        read_source(far, max_bytes=BIG)
+        read_source(with_sheet(tmp_path, added(row)), max_bytes=BIG)
     assert time.monotonic() - started < 60
 
 
-def test_the_limit_on_memory_follows_the_type_of_a_part_not_its_name(tmp_path, monkeypatch):
-    """Found by a security review: the shared texts renamed to any other file name escaped their limit."""
+@pytest.mark.parametrize("change", [
+    added(b'<row r="3"><row r="4"><c r="A4"><v>1</v></c></row></row>'), added(b'<c r="A9"><v>1</v></c>'), added(b'<row r="3"><c r="3A"/></row>'),
+    lambda s: b'<!DOCTYPE worksheet [<!ENTITY a "aaaa">]>' + s])
+def test_a_sheet_no_spreadsheet_program_would_write_is_refused(change, tmp_path):
+    with pytest.raises(IngestError, match="not an Excel workbook"):
+        read_source(with_sheet(tmp_path, change), max_bytes=BIG)
+
+
+def test_enormous_text_is_refused_wherever_it_hides(tmp_path, monkeypatch):
     from datapipe import xlsx
-    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
+    monkeypatch.setattr(xlsx, "MAX_CELL_CHARS", 100_000)
+    monkeypatch.setattr(xlsx, "MAX_ROW_BYTES", 400_000)
+    with pytest.raises(IngestError, match="too large to read once unpacked"):
+        read_source(with_sheet(tmp_path, added(b'<row r="3"><c r="A3" t="inlineStr"><is><t>' + b"x" * 200_000 + b"</t></is></c></row>")), max_bytes=BIG)
+    with pytest.raises(IngestError, match="more rows or cells than a table can have"):
+        read_source(with_sheet(tmp_path, added(b"<!--" + b"x" * 900_000 + b"-->")), max_bytes=BIG)
+
+
+@pytest.mark.parametrize("name", ["xl/sharedStrings.xml", "xl/worksheets/notasheet.xml", "xl/media/picture.png"])
+def test_the_shared_texts_are_limited_under_any_name(name, tmp_path, monkeypatch):
+    """Four security reviews in a row found a way to store them where the check did not look. Now the limit is on what is read."""
+    from datapipe import xlsx
     monkeypatch.setattr(xlsx, "MAX_WHOLE_BYTES", 200_000)
+    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
 
     def hide(parts):
-        kind = b"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"
-        parts["xl/worksheets/notasheet.xml"] = (b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>'
-                                                + b"x" * 300_000 + b"</t></si></sst>")
-        parts["[Content_Types].xml"] = parts["[Content_Types].xml"].replace(
-            b"</Types>", b'<Override PartName="/xl/worksheets/notasheet.xml" ContentType="' + kind + b'"/></Types>')
+        parts.pop("xl/sharedStrings.xml", None)
+        parts[name] = b'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>' + b"x" * 300_000 + b"</t></si></sst>"
+        rels = "xl/_rels/workbook.xml.rels"
+        parts[rels] = re.sub(rb'<Relationship [^>]*sharedStrings[^>]*/>', b"", parts[rels]).replace(
+            b"</Relationships>", b'<Relationship Id="rIdT" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="/'
+            + name.encode() + b'"/></Relationships>')
 
     with pytest.raises(IngestError, match="too large to read once unpacked"):
         read_source(rewrite(path, tmp_path / "hidden.xlsx", hide), max_bytes=BIG)
-    big_sheet = book(tmp_path / "long.xlsx", ("S", [["a"]] + [["y" * 100] for _ in range(3000)]))           # a long sheet is read piece by piece
-    assert len(read_source(big_sheet, max_bytes=BIG).rows) == 3000
-
-
-def test_a_part_cannot_pass_for_a_sheet_by_its_listed_type_alone(tmp_path, monkeypatch):
-    """Second security review: styles listed as a worksheet escaped the memory limit, although the reader reads them whole."""
-    from datapipe import xlsx
-    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
-    monkeypatch.setattr(xlsx, "MAX_WHOLE_BYTES", 200_000)
-
-    def lie(parts):
-        parts["xl/styles.xml"] = parts["xl/styles.xml"] + b" " * 300_000
-        parts["[Content_Types].xml"] = re.sub(rb'(PartName="/xl/styles.xml" ContentType=")[^"]+', rb"\1" + xlsx._WORKSHEET_TYPE.encode(),
-                                              parts["[Content_Types].xml"])
-
-    with pytest.raises(IngestError, match="too large to read once unpacked"):
-        read_source(rewrite(path, tmp_path / "lie.xlsx", lie), max_bytes=BIG)
-
-
-@pytest.mark.parametrize("extra,limit", [(b'<row r="3">' + b"<c/>" * 20_000 + b"</row>", "cells"),
-                                         (b'<row r="3"><c><is><t>' + b"x" * 300_000 + b"</t></is></c></row>", "bytes")])
-def test_one_enormous_row_is_refused_before_it_is_built(extra, limit, tmp_path, monkeypatch):
-    from datapipe import xlsx
-    monkeypatch.setattr(xlsx, "MAX_ROW_BYTES", 100_000)
-    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
-    sheet = "xl/worksheets/sheet1.xml"
-    wide = rewrite(path, tmp_path / "wide.xlsx", lambda p: p.__setitem__(sheet, p[sheet].replace(b"</sheetData>", extra + b"</sheetData>")))
-    monkeypatch.setattr(xlsx, "_load", lambda *a, **k: pytest.fail("the reader was started"))
-    with pytest.raises(IngestError, match="more rows or cells than a table can have"):
-        read_source(wide, max_bytes=BIG)
+    long = book(tmp_path / "long.xlsx", ("S", [["a"]] + [["y" * 100] for _ in range(3000)]))           # a long sheet is read piece by piece
+    assert len(read_source(long, max_bytes=BIG).rows) == 3000
 
 
 def test_a_part_that_claims_a_smaller_size_than_it_unpacks_to_is_refused(tmp_path):
-    """Second security review: the limits rest on the claimed sizes, and the ZIP library does not hold a part to them while unpacking."""
     path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
     with zipfile.ZipFile(path) as z:
         info = z.getinfo("xl/styles.xml")
@@ -218,73 +222,51 @@ def test_a_part_that_claims_a_smaller_size_than_it_unpacks_to_is_refused(tmp_pat
     assert at > 0
     data[at:at + 4] = (10).to_bytes(4, "little")
     (tmp_path / "short.xlsx").write_bytes(bytes(data))
-    with pytest.raises(IngestError, match="not an Excel workbook"):
+    with pytest.raises(IngestError, match="could not be read|not an Excel workbook"):
         read_source(tmp_path / "short.xlsx", max_bytes=BIG)
-
-
-def test_a_sheet_with_a_document_type_is_refused(tmp_path):
-    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
-    sheet = "xl/worksheets/sheet1.xml"
-    bad = rewrite(path, tmp_path / "dtd.xlsx", lambda p: p.__setitem__(sheet, b'<!DOCTYPE worksheet [<!ENTITY a "aaaa">]>' + p[sheet]))
-    with pytest.raises(IngestError, match="not an Excel workbook"):
-        read_source(bad, max_bytes=BIG)
 
 
 def test_a_formula_that_gives_an_empty_text_is_a_saved_result(tmp_path):
     """Excel writes =IF(A2="","",...) as a text cell with an empty value. Found on workbooks that ship with Office: all of one was refused."""
-    path = book(tmp_path / "ok.xlsx", ("S", [["a", "b"], [1, "PLACE"]]))
-    sheet = "xl/worksheets/sheet1.xml"
-
     def formula(value):
-        return lambda p: p.__setitem__(sheet, re.sub(rb'<c r="B2"[^>]*>.*?</c>', b'<c r="B2" t="str"><f>IF(A2=1,"","x")</f>' + value + b"</c>", p[sheet]))
+        return lambda s: re.sub(rb'<c r="B2"[^>]*>.*?</c>', b'<c r="B2" t="str"><f>IF(A2=1,"","x")</f>' + value + b"</c>", s)
 
     for value in (b"<v></v>", b"<v/>"):
-        assert read_source(rewrite(path, tmp_path / "empty.xlsx", formula(value)), max_bytes=BIG).rows == [{"a": 1, "b": None}]
+        assert read_source(with_sheet(tmp_path, formula(value), rows=(["a", "b"], [1, "PLACE"])), max_bytes=BIG).rows == [{"a": 1, "b": None}]
     with pytest.raises(IngestError, match=r"never saved \(the first is B2\)"):
-        read_source(rewrite(path, tmp_path / "none.xlsx", formula(b"")), max_bytes=BIG)
+        read_source(with_sheet(tmp_path, formula(b""), rows=(["a", "b"], [1, "PLACE"])), max_bytes=BIG)
 
 
-SHEET = "xl/worksheets/sheet1.xml"
-
-
-@pytest.mark.parametrize("change", [
-    lambda s: s.replace(b"</sheetData>", b'<row r="3"><row r="4"><c r="A4"><v>1</v></c></row></row></sheetData>'),
-    lambda s: s.replace(b"</sheetData>", b'<c r="A9"><v>1</v></c></sheetData>'),
-    lambda s: s.replace(b"</sheetData>", b"loose text</sheetData>")])
-def test_a_sheet_no_spreadsheet_program_would_write_is_refused(change, tmp_path):
-    """Third security review: a nested row started the counting anew, and what lies outside rows was not added up."""
-    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
-    bad = rewrite(path, tmp_path / "bad.xlsx", lambda p: p.__setitem__(SHEET, change(p[SHEET])))
-    with pytest.raises(IngestError, match="not an Excel workbook"):
-        read_source(bad, max_bytes=BIG)
-
-
-def test_what_lies_between_the_rows_is_added_up(tmp_path, monkeypatch):
-    from datapipe import xlsx
-    monkeypatch.setattr(xlsx, "MAX_OTHER_BYTES", 100_000)
-    path = book(tmp_path / "ok.xlsx", ("S", [["a"]] + [[1]] * 40))
-    padded = rewrite(path, tmp_path / "pad.xlsx", lambda p: p.__setitem__(SHEET, p[SHEET].replace(b"</row>", b"</row><!--" + b"x" * 5000 + b"-->")))
-    with pytest.raises(IngestError, match="more rows or cells than a table can have"):
-        read_source(padded, max_bytes=BIG)
-
-
-@pytest.mark.parametrize("old,new", [(b'PartName="/xl/styles.xml"', b'PartName="//xl/styles.xml"'), (b'PartName="/xl/styles.xml"', b'PartName="/xl/./styles.xml"'),
-                                     (b"</Types>", b'<Override PartName="/xl/styles.xml" ContentType="text/plain"/></Types>')])
-def test_odd_or_repeated_part_names_are_refused(old, new, tmp_path):
-    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
+def test_dates_of_both_calendars_and_text_in_pieces(tmp_path):
+    path = book(tmp_path / "ok.xlsx", ("S", [["d", "t"], [dt.date(2026, 1, 5), "PLACE"]]))
 
     def change(parts):
-        parts["[Content_Types].xml"] = parts["[Content_Types].xml"].replace(old, new)
+        parts["xl/workbook.xml"] = re.sub(rb"<workbookPr[^>]*>", b'<workbookPr date1904="1"/>', parts["xl/workbook.xml"])
+        parts[SHEET] = re.sub(rb'<c r="B2"[^>]*>.*?</c>', b'<c r="B2" t="inlineStr"><is><r><t>two </t></r><r><t>pieces</t></r><rPh><t>no</t></rPh></is></c>', parts[SHEET])
 
+    assert read_source(path, max_bytes=BIG).rows[0]["d"] == "2026-01-05"
+    assert read_source(rewrite(path, tmp_path / "mac.xlsx", change), max_bytes=BIG).rows == [{"d": "2030-01-06", "t": "two pieces"}]
+
+
+def test_a_zip_of_an_unknown_version_is_refused_in_words(tmp_path):
+    """Found by feeding the reader damaged files: the ZIP library raises NotImplementedError for these."""
+    data = bytearray(book(tmp_path / "ok.xlsx", ("S", [["a"], [1]])).read_bytes())
+    data[data.find(b"PK\x01\x02") + 6] = 250                 # "version needed to extract" of the first entry
+    (tmp_path / "v.xlsx").write_bytes(bytes(data))
     with pytest.raises(IngestError, match="not an Excel workbook"):
-        read_source(rewrite(path, tmp_path / "odd.xlsx", change), max_bytes=BIG)
+        read_source(tmp_path / "v.xlsx", max_bytes=BIG)
 
 
-def test_the_reader_is_never_given_a_sheet_that_was_not_checked(tmp_path, monkeypatch):
-    from datapipe import xlsx
-    from datapipe.xlsx import read_header
-    path = book(tmp_path / "ok.xlsx", ("S", [["a"], [1]]))
-    monkeypatch.setattr(xlsx, "_sheet_parts", lambda z: (set(), {SHEET}))          # as if the two disagreed about where the sheet is
-    for read in (lambda: read_source(path, max_bytes=BIG), lambda: read_header(path)):
-        with pytest.raises(IngestError, match="not an Excel workbook"):
-            read()
+def test_a_shared_text_number_below_zero_never_gives_another_cells_text(tmp_path):
+    bad = added(b'<row r="3"><c r="A3" t="s"><v>-1</v></c></row>')
+    with pytest.raises(IngestError, match="could not be read"):
+        read_source(with_sheet(tmp_path, bad), max_bytes=BIG)
+
+
+def test_a_cell_written_in_very_many_pieces_is_read_quickly(tmp_path):
+    cell = b'<row r="3"><c r="A3" t="inlineStr"><is><t>' + b"&amp;" * 30_000 + b"</t></is></c></row>"
+    rows = [["a"]] + [["x" * 30_000] for _ in range(40)]                    # more than a million characters before the pieces arrive
+    started = time.monotonic()
+    assert read_source(with_sheet(tmp_path, added(cell.replace(b'r="3"', b'r="43"').replace(b'"A3"', b'"A43"')), rows=rows), max_bytes=BIG).rows[-1]["a"] == "&" * 30_000
+    assert time.monotonic() - started < 20
+
