@@ -64,3 +64,11 @@ def test_the_command_writes_a_form_and_never_over_an_existing_file(tmp_path, mon
     (tmp_path / "s.json").write_text(__import__("json").dumps(SCHEMA), encoding="utf-8")
     assert main(["form", "s.json"]) == 0 and (tmp_path / "s-form.xlsx").is_file()
     assert main(["form", "s.json"]) == 1 and "already exists" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("code", [0x07, 0xFFFE, 0xFFFF])
+@pytest.mark.parametrize("column", [{"source": "na{}me"}, {"description": "Write it {}here."}, {"allowed": ["a", "b{}"]}])
+def test_a_character_no_excel_file_can_hold_is_refused_in_a_sentence(column, code):
+    held = {k: [x.replace("{}", chr(code)) for x in v] if isinstance(v, list) else v.replace("{}", chr(code)) for k, v in column.items()}
+    with pytest.raises(DataPipeError, match="a character that an Excel file cannot hold"):
+        build(schema_from_dict({"name": "f", "columns": [{"name": "c", "type": "string", **held}]}))

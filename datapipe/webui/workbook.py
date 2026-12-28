@@ -6,14 +6,14 @@ log; this workbook is a copy made from it on request."""
 import csv
 import io
 import json
-import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
+
+from ..xlsx import NOT_IN_XML
 
 MAX_SOURCE_BYTES = 50 * 1024 ** 2          # building a workbook takes far more memory and time than the CSV; beyond this, use the CSV
 MAX_ROWS = 1_048_575                       # what a sheet holds under its header row
 MAX_CELL = 32_767
-_CONTROL = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f]")        # characters an .xlsx file cannot carry
 
 
 class TooBig(Exception):
@@ -62,7 +62,7 @@ def build(run):
         if isinstance(value, str):
             if len(value) > MAX_CELL:
                 raise TooBig("a value is longer than an Excel cell can hold; use the CSV file")
-            c = WriteOnlyCell(ws, _CONTROL.sub("", value))
+            c = WriteOnlyCell(ws, NOT_IN_XML.sub("", value))
             c.data_type = "s"                                  # text stays text: "=SUM(1,1)" is never a formula, "00123" never a number
         else:
             c = WriteOnlyCell(ws, value)

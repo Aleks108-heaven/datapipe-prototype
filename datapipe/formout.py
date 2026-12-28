@@ -7,6 +7,7 @@ import io
 from datetime import date
 
 from .errors import DataPipeError
+from .xlsx import NOT_IN_XML
 
 FORM_ROWS = 5000                       # rows that carry the checks; more can be filled in, they are just not helped
 MAX_CHOICES = 10_000
@@ -66,22 +67,20 @@ def build(schema, language="en"):
     from openpyxl import Workbook                           # only someone who makes a form pays for loading it
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
-    from openpyxl.utils.exceptions import IllegalCharacterError
     from openpyxl.worksheet.datavalidation import DataValidation
 
     words = _WORDS["uk" if language == "uk" else "en"]
     if len(schema.columns) > 16_384:
         raise DataPipeError("this schema has more columns than an Excel sheet holds")
+    if any(NOT_IN_XML.search(str(text)) for c in schema.columns for text in (c.src, c.description or "", *(c.allowed or ()))):
+        raise DataPipeError("a name or a value in this schema has a character that an Excel file cannot hold")
     book = Workbook()
     sheet = book.active
     sheet.title = words["sheet"]
     lists = None
 
     def put(cell, value):
-        try:
-            cell.value = value
-        except IllegalCharacterError:
-            raise DataPipeError("a name or a value in this schema has a character that an Excel file cannot hold")
+        cell.value = value
         if isinstance(value, str):
             cell.data_type = "s"                            # "=..." stays text: never a formula
 

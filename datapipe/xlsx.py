@@ -43,6 +43,8 @@ _OLD_OFFICE = bytes.fromhex("d0cf11e0 a1b11ae1")     # how every file of the old
 _REF = re.compile(r"([A-Z]{1,3})[0-9]{1,7}")
 
 
+# Every character that XML, and so an .xlsx file, cannot hold. The files datapipe writes are kept clear of them (workbook.py, formout.py).
+NOT_IN_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 _ESCAPE = re.compile(r"_x([0-9A-Fa-f]{4})_")
 
 
