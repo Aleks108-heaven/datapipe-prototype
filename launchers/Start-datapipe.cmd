@@ -17,7 +17,7 @@ set "ROOT=%USERPROFILE%\datapipe"
 set "ENV=%ROOT%\program"
 set "RUN=%ENV%\Scripts\python.exe"
 set "PYTHONUTF8=1"
-set "TRY=import sys, datapipe, duckdb, openpyxl"
+set "TRY=import sys, datapipe, duckdb, openpyxl, pptx"
 if not exist "%ROOT%\files" mkdir "%ROOT%\files"
 cd /d "%ROOT%"
 if errorlevel 1 goto :failed
@@ -25,7 +25,7 @@ if /i "%~1"=="update" goto :setup
 "%RUN%" -c "%TRY%" >nul 2>nul
 if not errorlevel 1 goto :start
 if exist "%ENV%\pyvenv.cfg" (
-  echo Python has changed since the last start, so datapipe has to be set up again. Your files and results are not touched.
+  echo datapipe or Python has changed since the last start, so datapipe has to be set up again. Your files and results are not touched.
   if not defined COPY (
     echo This downloads datapipe from github.com/Aleks108-heaven/datapipe-prototype. Close this window if you do not want that.
     pause

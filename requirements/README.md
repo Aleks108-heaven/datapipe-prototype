@@ -8,10 +8,10 @@ a person edits; the `.txt` files are generated from them and cover Windows, macO
 |---|---|---|
 | `test.txt` | `.github/workflows/ci.yml` | what the test suite needs: duckdb, pytest, playwright, setuptools |
 | `build.txt` | `.github/workflows/build.yml` | what the standalone program and installer are built with: duckdb, PyInstaller, setuptools |
-| `runtime.txt` | the launchers in `launchers/` | what a person who uses the program gets: duckdb, openpyxl, setuptools |
+| `runtime.txt` | the launchers in `launchers/` | what a person who uses the program gets: duckdb, openpyxl, python-pptx, setuptools |
 | `audit.txt` | the `audit` job in `ci.yml` | `pip-audit`, the tool that looks for known vulnerabilities |
 
-The program itself (`pyproject.toml`) asks for ranges (`duckdb>=2.0.1,<3`, `openpyxl>=3.1.5,<4`), so a person who installs it with pip is not forced onto these versions.
+The program itself (`pyproject.toml`) asks for ranges (`duckdb>=2.0.1,<3`, `openpyxl>=3.1.5,<4`, `python-pptx>=1.0.2,<2`), so a person who installs it with pip is not forced onto these versions.
 `tests/test_requirements.py` fails when a lock holds a version that the range does not allow.
 
 ## Updating

@@ -99,6 +99,14 @@ def pick(page, selector, text):
     page.select_option(selector, page.locator(f"{selector} option", has_text=text).get_attribute("value"))
 
 
+def save_schema(page, empty="keep"):
+    """Say what every column with empty values should do with them (the page does not save before that), then save."""
+    page.wait_for_selector("#schema-save")
+    for choice in page.locator(f"#schema-review input[value={empty}]").all():
+        choice.check()
+    page.locator("#schema-save").click()
+
+
 def test_a_new_draft_is_in_the_list_and_chosen_without_a_reload(page):
     from playwright.sync_api import expect
     pick(page, "#run-file", "people.csv")
@@ -134,6 +142,34 @@ def test_a_reload_keeps_the_policy_and_the_other_choices(page):
     expect(page.locator("#run-file option:checked")).to_contain_text("people.csv")
 
 
+def test_the_draft_is_not_saved_until_it_is_said_what_empty_values_mean(page, app):
+    from playwright.sync_api import expect
+    pick(page, "#run-file", "people.csv")
+    page.select_option("#run-policy", "low")
+    page.locator("#run-draft").click()
+    review = page.locator("#schema-review")
+    expect(review.locator("fieldset.blankchoice")).to_have_count(2)                 # email and score; no other column has a gap
+    assert review.locator("input[type=radio]:checked").count() == 0                 # nothing is chosen for the person
+    page.locator("#schema-save").click()
+    expect(review.locator("[role=alert]")).to_contain_text("empty values in: email, score")
+    assert not (app.work / "schemas" / "people-schema.json").exists()
+    review.locator("input[value=drop]").first.check()                               # email: set such rows aside
+    expect(review.get_by_label("Must be filled in: email")).to_be_checked()
+    page.locator("#schema-save").click()
+    expect(review.locator("[role=alert]")).to_contain_text("empty values in: score.")
+    must = review.get_by_label("Must be filled in: score")                          # the tick box is an answer too
+    must.check()
+    expect(review.locator("input[value=drop]").nth(1)).to_be_checked()
+    must.uncheck()
+    expect(review.locator("input[value=keep]").nth(1)).to_be_checked()
+    page.locator("#schema-save").click()
+    expect(page.locator("#schema-review")).to_have_count(0)
+    saved = {c["name"]: c.get("required", False) for c in json.loads((app.work / "schemas" / "people-schema.json").read_text(encoding="utf-8"))["columns"]}
+    assert saved["email"] is True and saved["score"] is False
+    page.locator("#run-go").click()
+    expect(page.locator(".nextstep")).to_contain_text("Rows set aside: 2", timeout=60000)       # "thirty" and the empty e-mail
+
+
 def test_regulated_from_the_draft_to_the_second_signature_without_a_terminal(page, app):
     from playwright.sync_api import expect
     (app.data / "people.csv").write_text(CSV.replace("thirty", "30"), encoding="utf-8")
@@ -141,7 +177,7 @@ def test_regulated_from_the_draft_to_the_second_signature_without_a_terminal(pag
     page.select_option("#run-policy", "regulated")
     page.locator("#run-actor").fill("Olena")
     page.locator("#run-draft").click()
-    page.locator("#schema-save").click()
+    save_schema(page)
     expect(page.locator("#run-schema option:checked")).to_contain_text("people-schema.json")
     page.locator("#run-go").click()
     expect(page.locator("#sign-form")).to_be_visible(timeout=60000)
@@ -204,10 +240,12 @@ def test_a_beginner_gets_from_a_file_to_an_excel_result_in_three_steps(app, page
     pick(page, "#run-file", "people.csv")
     expect(page.locator("#run-fit")).to_contain_text("new to datapipe")
     expect(page.locator("#run-go")).not_to_be_visible()                             # one thing to press at a time
+    expect(page.locator("#run-policy option")).to_have_count(2)                  # no "second person" in the way of a beginner
+    expect(page.locator("#run-help")).not_to_contain_text("Regulated")
     page.locator("#run-actor").fill("Olena")
     page.select_option("#run-policy", "low")
     page.locator("#run-draft").click()
-    page.locator("#schema-save").click()
+    save_schema(page)
     expect(page.locator("#run-msg")).to_contain_text("Check my file")
     page.locator("#run-go").click()
     expect(page.locator("#run-columns")).to_be_visible(timeout=60000)
@@ -233,7 +271,7 @@ def test_the_new_screens_are_complete_in_ukrainian_and_fit_a_phone(app, page, vi
     page.locator("#run-help summary").click()
     page.locator("#run-draft").click()
     expect(page.locator("#schema-review")).to_contain_text("Має бути заповнено")
-    page.locator("#schema-save").click()
+    save_schema(page)
     expect(page.locator("#schema-review")).to_have_count(0)
     page.locator("#run-go").click()
     expect(page.locator("#run-columns")).to_contain_text("Зведення по стовпцях", timeout=60000)
@@ -248,7 +286,7 @@ def test_an_analysts_tables_are_made_on_the_page(app, page):
     pick(page, "#run-file", "people.csv")
     page.select_option("#run-policy", "low")
     page.locator("#run-draft").click()
-    page.locator("#schema-save").click()
+    save_schema(page)
     page.locator("#run-go").click()
     expect(page.locator("#run-tables")).to_be_visible(timeout=60000)
     for kind, said in (("frequencies", "Running percent"), ("describe", "Standard deviation"), ("crosstab", "chi-square"), ("groups", "Median"),

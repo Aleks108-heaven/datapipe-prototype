@@ -4,6 +4,7 @@ The browser never sends a path: it picks from lists this module builds from fold
 checked against a fresh scan of those folders. One run at a time (a run can use gigabytes of RAM). Results are read back
 from the run folder, so a finished run can be reopened later.
 """
+import base64
 import csv
 import hashlib
 import io
@@ -22,13 +23,14 @@ from pathlib import Path
 from ..analyze import AnalysisError, _check_single_select, _run_query, build_engine, load_analysis
 from ..errors import AuditError, DataPipeError
 from ..identity import clean_name
-from ..ingest import XLSX_SUFFIXES, read_source
+from ..ingest import SAV_SUFFIXES, XLSX_SUFFIXES, read_source
 from ..audit import AuditLog, default_actor
 from ..llm.heuristic import HeuristicProvider
 from ..mapping import propose_mapping
 from ..pipeline import RUN_ID_RE, STREAM_AUTO_BYTES, _formula_risk, run_pipeline, signoff
 from ..policy import POLICIES, get_policy
 from ..schema import draft_schema, load_schema, schema_from_dict
+from .. import deck
 from ..tables import column_kinds, make_table
 from . import filedialog, workbook
 from .service import ApiError
@@ -37,7 +39,7 @@ from .settings import SettingsStore
 MAX_METRIC_CHECKS = 12              # metrics files tested against the chosen schema before a run
 MAX_PICKED = 20                    # files the person chose from anywhere that the app remembers, newest first
 RECENT_FILE = "recent-files.json"  # in the work folder: just the paths, so the list is still there after a restart
-DATA_SUFFIXES = {".csv", ".tsv", ".jsonl", ".json", ".sql", *XLSX_SUFFIXES}
+DATA_SUFFIXES = {".csv", ".tsv", ".jsonl", ".json", ".sql", *XLSX_SUFFIXES, *SAV_SUFFIXES}
 DOWNLOADS = {"clean.csv": "text/csv; charset=utf-8", "quarantine.csv": "text/csv; charset=utf-8",
              "report.md": "text/markdown; charset=utf-8", "result.json": "application/json; charset=utf-8",
              "issues.json": "application/json; charset=utf-8"}
@@ -305,6 +307,8 @@ class RunService:
                 "outputs": doc.get("outputs"), "metrics": metrics, "results_sha256": doc.get("results_sha256"),
                 "reconciliation": {"checks": recon.get("checks"), "mismatches": len(recon.get("mismatches") or [])},
                 "files": files, "excel": workbook.possible(run), "folder": str(run), "signoff": self._signoff_of(run), "profile": (doc.get("results") or {}).get("profile"),
+                "weight_column": doc.get("weight_column"), "labels": {k: v.get("label") for k, v in (doc.get("labels") or {}).items() if v.get("label")},
+                "designs": [{"id": self._id_of(p), "name": p.name} for p in self._designs()],
                 "kinds": column_kinds(doc) if (doc.get("outputs") or {}).get("clean_csv") and (run / "clean.csv").is_file() else {}}
 
     @staticmethod
@@ -475,11 +479,44 @@ class RunService:
         except (OSError, ValueError):
             raise ApiError(404, "run not found")
         try:
-            return make_table(run, doc, payload.get("kind"), payload.get("column"), payload.get("by"), payload.get("value"))
+            return make_table(run, doc, payload.get("kind"), payload.get("column"), payload.get("by"), payload.get("value"), payload.get("weight"))
         except DataPipeError as exc:
             raise ApiError(400, str(exc)[:300])
         except (OSError, csv.Error, UnicodeError):
             raise ApiError(409, "the cleaned data could not be read")
+
+    def _designs(self):
+        """Presentations in the data folders that can lend a deck its design."""
+        found = []
+        for d in self.data_dirs:
+            if d.is_dir():
+                found += [p for p in sorted(d.glob("*.pptx"))[:50] if p.is_file() and not p.is_symlink() and not p.name.startswith("~$")]
+        return found
+
+    def deck(self, payload):
+        """The chosen tables of a finished run as a PowerPoint file (datapipe/deck.py), sent back inside the answer."""
+        if not isinstance(payload, dict) or not isinstance(payload.get("run"), str) or not RUN_ID_RE.match(payload["run"]):
+            raise ApiError(404, "run not found")
+        run = self._runs_dir() / payload["run"]
+        try:
+            doc = json.loads((run / "result.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise ApiError(404, "run not found")
+        template = None
+        if payload.get("design"):
+            chosen = next((p for p in self._designs() if self._id_of(p) == payload["design"]), None)
+            if chosen is None:
+                raise ApiError(400, "choose a design from the list")
+        try:
+            if payload.get("design"):
+                with open(chosen, "rb") as fh:
+                    template = fh.read(deck.MAX_TEMPLATE_BYTES + 1)
+            data = deck.from_run(run, doc, payload.get("tables"), language="uk" if payload.get("language") == "uk" else "en", template=template)
+        except DataPipeError as exc:
+            raise ApiError(400, str(exc)[:300])
+        except (OSError, csv.Error, UnicodeError):
+            raise ApiError(409, "the cleaned data could not be read")
+        return {"name": f"{run.name}.pptx", "data": base64.b64encode(data).decode("ascii")}
 
     # ------------------------------------------------------------ starting
     def busy(self):
@@ -535,6 +572,12 @@ class RunService:
     @staticmethod
     def _header(path):
         """Column names of a CSV/TSV file from its first line only (cheap even for a 1 GB file), or of an Excel sheet; None for other formats."""
+        if path.suffix.lower() in SAV_SUFFIXES:
+            from ..sav import read_header as sav_header
+            try:
+                return sav_header(path, max_bytes=get_policy("low").max_file_bytes)
+            except (OSError, DataPipeError):
+                return None
         if path.suffix.lower() in XLSX_SUFFIXES:
             from ..xlsx import read_header
             low = get_policy("low")

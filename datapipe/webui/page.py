@@ -220,6 +220,12 @@ table.schemacheck tbody th{vertical-align:middle}
 .mono{font-family:var(--mono);overflow-wrap:anywhere}
 .folds{margin:var(--s3) 0}
 .warn-note{color:var(--warn)}
+.blankchoice{border:0;margin:var(--s1) 0 0;padding:0}
+.blankchoice legend{padding:0;font-weight:600}
+.blankchoice label{display:flex;gap:var(--s2);align-items:baseline;padding:2px 0;cursor:pointer}
+.blankchoice input{width:auto;margin:0;accent-color:var(--accent)}
+#deck-box{border-top:1px solid var(--line);margin-top:var(--s2);padding-top:var(--s2)}
+#deck-list li{padding:2px 0}
 .warn-note button{margin-left:var(--s2)}
 table.metric .num{text-align:right;font-variant-numeric:tabular-nums}
 /* Phones: the reviewer's first decision must be on the first screen even with taller fonts (Linux) or larger text, so the chrome above it is tight. */
@@ -1016,7 +1022,10 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     var files = h('select', { id: 'run-file' }, h('option', { value: '', text: o.files.length ? t('Choose a file…') : t('No data files found') }), o.files.map(opt));
     var schemas = h('select', { id: 'run-schema' }, h('option', { value: '', text: o.schemas.length ? t('Choose a schema…') : t('No schema files found') }), o.schemas.map(opt));
     var analyses = h('select', { id: 'run-analysis' }, h('option', { value: '', text: t('No metrics (cleaning only)') }), o.analyses.map(opt));
-    var policy = h('select', { id: 'run-policy' }, o.policies.map(function (p) { return h('option', { value: p.name, text: simple && POLICY_PLAIN[p.name] ? POLICY_PLAIN[p.name] : p.name }); }));
+    // The simple view asks one plain question with two answers. The strict rules with a second signature are for those who go looking for them
+    // (All options), and stay on show for someone who has already chosen them.
+    var policies = o.policies.filter(function (p) { return !simple || p.name !== 'regulated' || runForm.policy === 'regulated'; });
+    var policy = h('select', { id: 'run-policy' }, policies.map(function (p) { return h('option', { value: p.name, text: simple && POLICY_PLAIN[p.name] ? POLICY_PLAIN[p.name] : p.name }); }));
     var actor = h('input', { id: 'run-actor', type: 'text', maxlength: '80', autocomplete: 'off', value: runForm.actor });
     var go = h('button', { type: 'button', class: 'primary', id: 'run-go', text: simple ? t('Check my file') : t('Run') });
     var draft = h('button', { type: 'button', class: 'secondary small', id: 'run-draft', text: simple ? t('Next: look at the columns') : t('Draft a schema from the chosen file') });
@@ -1171,7 +1180,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     actor.addEventListener('input', refresh);
 
     var dataField = field(t('Data file'), 'run-file', files, o.files.length ? t('Not in the list? Choose it from anywhere on this computer.') : t('Nothing in the list yet. Choose a file from anywhere on this computer.'));
-    dataField.appendChild(h('div', { class: 'small muted', text: t('It can be Excel (.xlsx), CSV, TSV, JSON, JSON Lines or an SQL dump.') }));
+    dataField.appendChild(h('div', { class: 'small muted', text: t('It can be Excel (.xlsx), SPSS (.sav, .zsav), CSV, TSV, JSON, JSON Lines or an SQL dump.') }));
     if (o.can_browse) dataField.appendChild(h('div', { class: 'btns' }, browse, simple ? sample : null));
     else if (simple) dataField.appendChild(h('div', { class: 'btns' }, sample));
     var schemaField = field(t('Schema (what each column should look like)'), 'run-schema', schemas, t('No schema yet? Choose the file, then use the draft button below.'));
@@ -1290,17 +1299,33 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     var heading = h('h3', { text: t('Check what datapipe understood about the columns') });
     var body = h('tbody');
     function rowsText(n, list) { return n > list.length ? list.join(', ') + '…' : list.join(', '); }
-    var controls = review.columns.map(function (c) {
+    var open = [];                                                          // columns with empty values nobody has decided about
+    var controls = review.columns.map(function (c, n) {
       var label = show(c.source);
       var type = h('select', { 'aria-label': t('What the column {0} holds', label) }, TYPE_NAMES.map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
       type.value = c.type;
       function tick(on, name) { var b = h('input', { type: 'checkbox', 'aria-label': name + ': ' + label }); b.checked = !!on; return b; }
       var required = tick(c.required, t('Must be filled in')), pii = tick(c.pii, t('Personal data')), unique = tick(c.unique, t('No repeats'));
       var found = h('td', { class: 'small' });
+      // Empty values are never settled silently: the person says whether such a row is fine or is set aside.
+      var choice = null, keep = null, drop = null;
+      if (c.blanks) {
+        keep = h('input', { type: 'radio', name: 'blank-' + n, value: 'keep' });
+        drop = h('input', { type: 'radio', name: 'blank-' + n, value: 'drop' });
+        choice = h('fieldset', { class: 'blankchoice' }, h('legend', { text: t('What to do with rows where it is empty?') }),
+          h('label', null, keep, ' ' + t('Keep them: empty is fine')), h('label', null, drop, ' ' + t('Set them aside')));
+        if (required.checked) drop.checked = true; else open.push({ name: label, first: keep, done: function () { return keep.checked || drop.checked; } });
+        var chose = function () { required.checked = drop.checked; describe(); };
+        keep.addEventListener('change', chose); drop.addEventListener('change', chose);
+        required.addEventListener('change', function () { drop.checked = required.checked; keep.checked = !required.checked; });
+      }
       function describe() {
         clear(found);
         if (c.misfits && type.value === c.type) found.appendChild(h('div', { class: 'warn-note', text: t('⚠ Does not fit this type: {0} (rows {1}). Those rows will be set aside.', c.misfits, rowsText(c.misfits, c.misfit_rows)) }));
-        if (c.blanks) found.appendChild(h('div', { class: required.checked ? 'warn-note' : 'muted', text: required.checked ? t('⚠ Empty: {0} (rows {1}). Those rows will be set aside.', c.blanks, rowsText(c.blanks, c.blank_rows)) : t('Empty: {0} (rows {1}). Allowed, unless you tick “Must be filled in”.', c.blanks, rowsText(c.blanks, c.blank_rows)) }));
+        if (c.blanks) {
+          found.appendChild(h('div', { class: required.checked ? 'warn-note' : 'muted', text: required.checked ? t('⚠ Empty: {0} (rows {1}). Those rows will be set aside.', c.blanks, rowsText(c.blanks, c.blank_rows)) : t('Empty: {0} (rows {1}).', c.blanks, rowsText(c.blanks, c.blank_rows)) }));
+          found.appendChild(choice);
+        }
         if (!found.firstChild) found.appendChild(h('span', { class: 'ok-note', text: '✓' }));
       }
       type.addEventListener('change', describe); required.addEventListener('change', describe); describe();
@@ -1310,6 +1335,12 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
     var save = h('button', { type: 'button', class: 'primary', id: 'schema-save', text: t('Looks right: save') });
     var err = h('div', { class: 'small err', role: 'alert' });
     save.addEventListener('click', function () {
+      var undecided = open.filter(function (x) { return !x.done(); });
+      if (undecided.length) {
+        err.textContent = t('First choose what to do with the empty values in: {0}.', undecided.map(function (x) { return x.name; }).join(', '));
+        undecided[0].first.focus();
+        return;
+      }
       save.disabled = true; err.textContent = '';
       api('/api/run/save-schema', { method: 'POST', body: { schema: review.id, columns: controls.map(function (get) { return get(); }) } }).then(done)
         .catch(function (e) { err.textContent = e.message; save.disabled = false; });
@@ -1347,10 +1378,12 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         simple ? null : item(t('Schema (what each column should look like)'), t('the rules for one kind of file. Made once, used for every file of that kind.')),
         simple ? null : item(t('Metrics (what the report should answer)'), t('a small file of questions in SQL (totals, groupings). Without it the report has a summary of every column.')),
         simple ? null : item(t('Where the lists come from'), t('the folders the app looks in, and the list of files you chose before.')),
+        item(t('Tables and calculations'), t('after a run: counts, percentages, averages, cross-tables and more, with weights if the data has them.')),
+        item(t('Add this table to the presentation'), t('collects tables and downloads them as a PowerPoint file with real tables and charts. PowerPoint itself is not needed to make it.')),
         item(t('Review mappings'), t('for a file whose columns are named differently from the schema (“E-mail” instead of “email”): the program proposes which is which, a second person confirms.')),
         item(t('Settings'), t('your name, the usual policy, light or dark, language, size limits, an optional language model, and a check that the audit log is unchanged.'))),
       h('h4', { text: t('Which policy to choose') }),
-      h('ul', { class: 'small' }, h('li', { text: POLICY_TEXT.low }), h('li', { text: POLICY_TEXT.business }), h('li', { text: POLICY_TEXT.regulated }))));
+      h('ul', { class: 'small' }, h('li', { text: POLICY_TEXT.low }), h('li', { text: POLICY_TEXT.business }), simple ? null : h('li', { text: POLICY_TEXT.regulated }))));
   }
 
   // One or two sentences on what to do with this result.
@@ -1399,6 +1432,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
 
   // What is in each column: the built-in statistics, which every run has even without a metrics file.
   // An analyst's tables of a finished run. The server computes them from clean.csv; here a kind and its columns are chosen.
+  var deckPicks = {}, MAX_DECK_TABLES = 30;                                 // the tables picked for a presentation, per run
   function tableWord(c) { return c !== null && typeof c === 'object' ? tm(c.t) : show(c); }
   function tableCsv(table) {
     return table.map(function (row) {
@@ -1426,8 +1460,17 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
       if (chosen !== undefined) s.value = chosen;
       return s;
     }
-    function asOptions(list) { return list.map(function (n) { return [n, show(n)]; }); }
+    var labels = r.labels || {};                                            // an SPSS file's question behind each column
+    function asOptions(list) {
+      return list.map(function (n) {
+        var question = Object.prototype.hasOwnProperty.call(labels, n) ? String(labels[n]) : '';
+        if (question.length > 60) question = question.slice(0, 59) + '…';
+        return [n, show(n) + (question ? ' — ' + show(question) : '')];
+      });
+    }
     function field(label, control) { return h('div', { class: 'runfield' }, h('label', { class: 'f', for: control.id, text: label }), control); }
+    var declared = numbers.indexOf(r.weight_column) >= 0 ? r.weight_column : '';
+    var weight = numbers.length ? select('table-weight', [['', t('No weight: every row counts once')]].concat(asOptions(numbers)), declared) : null;
     var kind = select('table-kind', offered), fields = h('div', { class: 'runfields' }), out = h('div', { id: 'table-out' });
     var err = h('div', { class: 'small err', role: 'alert' });
     var make = h('button', { type: 'button', class: 'primary', id: 'table-go', text: t('Make the table') });
@@ -1444,10 +1487,12 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         add('column', t('Group by'), asOptions(fewest));
       }
       if (k === 'months') { add('column', t('Date column'), asOptions(dates)); add('value', t('Number to add up'), [['', t('None: count the rows')]].concat(asOptions(numbers))); }
+      if (weight) { controls.weight = weight; fields.appendChild(field(t('Weight (a column of weights)'), weight)); }
     }
+    if (weight) weight.addEventListener('change', function () { clear(out); err.textContent = ''; });
     kind.addEventListener('change', function () { choose(); kind.focus(); });
     choose();
-    function render(found) {
+    function render(found, asked) {
       clear(out);
       var heads = found.columns.map(tableWord), rows = found.rows.map(function (row) { return row.map(tableWord); });
       var numeric = heads.map(function (x, i) { return i > 0 && rows.every(function (row) { return /^([+-]?[0-9]+(\.[0-9]+)?( \([0-9.]*%\))?)?$/.test(row[i]); }); });
@@ -1457,6 +1502,7 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         h('tbody', null, rows.map(function (row) {
           return h('tr', null, row.map(function (v, i) { return i ? h('td', { class: numeric[i] ? 'num' : null, text: v }) : h('th', { scope: 'row', text: v }); }));
         })))));
+      if (found.subtitle) out.appendChild(h('p', { class: 'small', id: 'table-question', text: show(found.subtitle) }));   // below the table, where it can wrap
       found.notes.forEach(function (x) { out.appendChild(h('p', { class: 'small muted', text: tm(x) })); });
       var link = h('a', { class: 'dl small', id: 'table-csv', href: '#', text: t('Download this table (CSV)') });
       link.addEventListener('click', function (e) {
@@ -1467,18 +1513,57 @@ html{scroll-padding-top:72px;scroll-padding-bottom:150px}              /* focus 
         setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
       });
       out.appendChild(link);
+      out.appendChild(h('button', { type: 'button', class: 'secondary small', id: 'deck-add', text: t('Add this table to the presentation'), onclick: function () {
+        if (picks.length >= MAX_DECK_TABLES) { deckMsg.textContent = t('A presentation holds at most {0} tables.', MAX_DECK_TABLES); return; }
+        picks.push({ spec: asked, name: caption + (asked.weight ? ' · ' + t('weight: {0}', show(asked.weight)) : '') });
+        drawDeck();
+        deckMsg.textContent = t('Added to the presentation: {0}', caption);
+      } }));
     }
+    // The presentation: the tables picked above, in the order they were added. Kept while the page is open.
+    var picks = deckPicks[r.run_id] || (deckPicks[r.run_id] = []);
+    var deckList = h('ol', { id: 'deck-list', class: 'small' }), deckMsg = h('div', { class: 'small muted', id: 'deck-msg', role: 'status' });
+    var deckErr = h('div', { class: 'small err', id: 'deck-err', role: 'alert' });
+    var design = select('deck-design', [['', t('Standard design')]].concat((r.designs || []).map(function (d) { return [d.id, show(d.name)]; })));
+    var deckGo = h('button', { type: 'button', class: 'primary', id: 'deck-go', text: t('Download the presentation (.pptx)') });
+    var deckBox = h('div', { id: 'deck-box' }, h('h4', { text: t('PowerPoint presentation') }),
+      h('p', { class: 'small muted', text: t('Make a table above and add it. The presentation gets real tables and charts you can edit. For your own design, put a .pptx file into the data folder.') }),
+      deckList, h('div', { class: 'runfields' }, field(t('Design'), design)), h('div', { class: 'btns' }, deckGo), deckMsg, deckErr);
+    function drawDeck() {
+      clear(deckList); deckErr.textContent = '';
+      picks.forEach(function (pick, at) {
+        deckList.appendChild(h('li', null, h('span', { text: pick.name }), ' ', h('button', { type: 'button', class: 'secondary small', 'aria-label': t('Remove from the presentation: {0}', pick.name), text: t('Remove'), onclick: function () {
+          picks.splice(at, 1); deckMsg.textContent = ''; drawDeck();
+        } })));
+      });
+      deckGo.disabled = !picks.length;
+    }
+    deckGo.addEventListener('click', function () {
+      deckGo.disabled = true; deckErr.textContent = ''; deckMsg.textContent = t('Making the presentation…');
+      api('/api/run/deck', { method: 'POST', body: { run: r.run_id, design: design.value || null, language: LANG, tables: picks.map(function (p) { return p.spec; }) } }).then(function (made) {
+        var raw = atob(made.data), bytes = new Uint8Array(raw.length);
+        for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        var url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }));
+        var a = h('a', { href: url, download: made.name });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        deckMsg.textContent = t('The presentation was saved to your Downloads folder: {0}', made.name);
+      }).catch(function (e) { deckMsg.textContent = ''; deckErr.textContent = e.message; })
+        .then(function () { deckGo.disabled = !picks.length; });
+    });
+    drawDeck();
     make.addEventListener('click', function () {
       var body = { run: r.run_id, kind: kind.value };
       Object.keys(controls).forEach(function (key) { body[key] = controls[key].value || null; });
       make.disabled = true; err.textContent = '';
-      api('/api/run/table', { method: 'POST', body: body }).then(render)
+      api('/api/run/table', { method: 'POST', body: body }).then(function (found) { render(found, body); })
         .catch(function (e) { clear(out); err.textContent = e.message; })
         .then(function () { make.disabled = false; });
     });
     return h('div', { class: 'card', id: 'run-tables' }, h('h3', { text: t('Tables and calculations') }),
       h('p', { class: 'small muted', text: t('Counted from the rows that passed every check. Personal columns that are masked are not offered.') }),
-      fields, h('div', { class: 'btns' }, make), err, out);
+      declared ? h('p', { class: 'small muted', id: 'table-weight-note', text: t('The SPSS file says its weights are in the column {0}, so it is chosen below.', show(declared)) }) : null,
+      fields, h('div', { class: 'btns' }, make), err, out, deckBox);
   }
 
   function columnsCard(r) {
