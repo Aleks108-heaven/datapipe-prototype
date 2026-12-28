@@ -5,7 +5,7 @@ make the fake sample file, run it end to end, and stop it with the page's own St
 
 --unchanged FOLDER also proves the program writes nothing into that folder (give it the install folder: Program Files is read-only for
 ordinary users, so a program that wrote there would work for the administrator who tested it and fail for everybody else).
-Standard library only, so it runs wherever the program does."""
+Standard library only (and the test helper that writes an SPSS file), so it runs wherever the program does."""
 import http.client
 import json
 import os
@@ -17,6 +17,9 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tests"))
+from savwriter import Var, sav                                       # noqa: E402
 
 
 def snapshot(folder):
@@ -119,6 +122,12 @@ def main(argv):
         _, options = get_json("/api/run/options")
         s, draft = post_json("/api/run/draft-schema", {"file": next(f["id"] for f in options["files"] if f["name"] == "result.xlsx")})
         check(s == 200 and len(draft.get("findings", [])) > 3, f"an Excel workbook is read ({len(draft.get('findings', []))} columns)")
+        s, made = post_json("/api/run/deck", {"run": outcome["run_id"], "tables": [{"kind": "describe"}], "language": "uk"})
+        check(s == 200 and made["data"].startswith("UEsDB"), "a PowerPoint presentation is made from the run")
+        (work / "files" / "survey.sav").write_bytes(sav([Var("answer", values={1: "yes", 2: "no"}), Var("town", 16)], [[1, "Lviv"], [2, "Kyiv"]]))
+        _, options = get_json("/api/run/options")
+        s, draft = post_json("/api/run/draft-schema", {"file": next(f["id"] for f in options["files"] if f["name"] == "survey.sav")})
+        check(s == 200 and len(draft.get("findings", [])) == 2, "an SPSS file is read")
         check(post_json("/api/page/alive", {"id": "smoke-page-1"})[0] == 200, "the page reports that it is open")
 
         status, answer = post_json("/api/quit", {})

@@ -7,7 +7,7 @@ export PYTHONSAFEPATH=1
 ROOT="$HOME/datapipe"
 ENV="$ROOT/program"
 RUN="$ENV/bin/python"
-TRY="import sys, datapipe, duckdb, openpyxl"
+TRY="import sys, datapipe, duckdb, openpyxl, pptx"
 HERE=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$ROOT/files"
 cd "$ROOT" || exit 1
@@ -51,7 +51,7 @@ setup() {
 if [ "$1" = "update" ]; then setup; exit 0; fi
 if ! "$RUN" -c "$TRY" >/dev/null 2>&1; then
   if [ -f "$ENV/pyvenv.cfg" ]; then
-    echo "Python has changed since the last start, so datapipe has to be set up again. Your files and results are not touched."
+    echo "datapipe or Python has changed since the last start, so datapipe has to be set up again. Your files and results are not touched."
     if ! is_copy && [ -t 0 ]; then
       echo "This downloads datapipe from github.com/Aleks108-heaven/datapipe-prototype."
       printf "Press Enter to go on, or Ctrl+C to stop. "; read -r _

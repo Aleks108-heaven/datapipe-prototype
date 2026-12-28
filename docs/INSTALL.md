@@ -2,19 +2,17 @@
 
 You need **Python 3.11 or newer** (python.org; or `scoop install python` / `winget install Python.Python.3.13` on Windows, `brew install python` on Mac, your package manager on Linux). Memory: a CSV or TSV file above 100 MB is read in chunks and needs well under 1 GB of RAM whatever its size (it needs free disk space instead, about 2-3 times the file's size while it runs). Other formats are loaded whole and need about 25 times their size in RAM (a 120 MB file used about 2.5 GB), so a 16 GB laptop is comfortable.
 
-## 1. Install
+## 1. Get it (no Git needed)
 
-```
-python -m pip install git+https://github.com/Aleks108-heaven/datapipe-prototype.git
-```
+On the [project page](https://github.com/Aleks108-heaven/datapipe-prototype) press **Code, Download ZIP**, unpack it, and double-click a launcher in the `launchers` folder (below). The first start installs datapipe into its own folder, `~/datapipe/program`, from that copy, with every library checked against its recorded SHA-256 (needs the internet, about a minute). Newest version later: run the launcher with `update`.
 
-Mac/Linux: use `python3` if `python` is not found. This installs the `datapipe` program and its one dependency (DuckDB). To update later, repeat the command with `--upgrade`. To remove: `python -m pip uninstall datapipe`.
+If you have Git and prefer a terminal: `python -m pip install git+https://github.com/Aleks108-heaven/datapipe-prototype.git` (Mac/Linux: `python3` if `python` is not found). It installs datapipe and its three libraries (DuckDB, openpyxl, python-pptx). Check it: `python -m datapipe policies` prints three lines.
 
-Check it: `python -m datapipe policies` prints three lines.
+A Ukrainian step-by-step guide for people who use the app: [TESTER_GUIDE.md](TESTER_GUIDE.md).
 
 ## 2. Start it
 
-**One click:** download the [launchers](../launchers) folder from the repository (or use the cloned copy) and double-click:
+**One click:** in the `launchers` folder double-click:
 
 - Windows: `Start-datapipe.cmd`
 - Mac: `Start-datapipe.command` (the first time: right-click, then Open, because the file is not signed; if it will not run, in Terminal: `chmod +x Start-datapipe.command start-datapipe.sh`)
@@ -51,4 +49,4 @@ Started without arguments (a double-click) it opens the app in your browser. On 
 - Nothing is code-signed (see above), so Windows and Mac warn about an unknown publisher. The setup wizard exists for Windows only; the Mac app comes as a disk image.
 - The app (all its pages and messages) is available in English and Ukrainian. The files a run writes (report, quarantine reasons, audit log), the command line and the reasons the checks give for a single row stay in English, so a report reads the same wherever it is opened. The Ukrainian text was written without a review by a native speaker: if a phrase reads oddly, it is one line in `datapipe/webui/i18n_uk.py`.
 - Tested by hand on Windows. The Mac app is built and tested on real macOS machines (Apple silicon and Intel) by GitHub's build: it is started the way a double-click starts it, answers, runs a file and quits when macOS asks it to. Nobody has yet used it on a Mac with a screen: how its icon behaves in the Dock, and the first-start question, are known only from the instructions above.
-- Excel and Numbers files are not read directly: export to CSV first (datapipe says so when it is given one, and it names UTF-16 "Unicode Text" files, zip and gzip archives, PDFs and SQLite databases for what they are).
+- Excel `.xlsx` and SPSS `.sav`/`.zsav` files are read directly; the old `.xls`, Numbers files and Parquet are not (datapipe names what it is given and says what to do). SPSS files cannot be written.

@@ -22,7 +22,8 @@ def command(mode):
     folder = {"onefile": "dist", "onedir": "dist/onedir", "mac-app": "dist/mac"}[mode]
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", "datapipe",
            "--distpath", str(ROOT / folder), "--workpath", str(ROOT / "build" / f"pyinstaller-{mode}"), "--specpath", str(ROOT / "build" / mode),
-           "--collect-all", "duckdb"]
+           "--collect-all", "duckdb",
+           "--collect-data", "pptx"]          # the empty presentation python-pptx starts from
     cmd += ["--onefile"] if mode == "onefile" else ["--onedir"]
     if mode == "mac-app":
         # tkinter is loaded by name (datapipe.cli._serve_in_mac_app), so PyInstaller cannot see it: it is named here, and only for the Mac app

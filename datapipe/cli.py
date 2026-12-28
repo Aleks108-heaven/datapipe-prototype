@@ -2,6 +2,7 @@ import argparse
 import importlib
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -17,7 +18,7 @@ from .policy import POLICIES, get_policy
 from .schema import draft_schema, load_schema
 
 
-FORMATS = ["csv", "json", "jsonl", "sql", "xlsx"]
+FORMATS = ["csv", "json", "jsonl", "sql", "xlsx", "sav"]
 EXIT_USAGE = 64      # wrong command line; 2 means "blocked by policy" and must stay unambiguous for scripts
 
 
@@ -114,6 +115,16 @@ def build_parser():
                     help="stop by itself shortly after the page is closed, never during a run (the Mac app has no window to close, so it does this)")
     ap.add_argument("--verbose", action="store_true")
 
+    d = sub.add_parser("deck", help="make a PowerPoint presentation from the tables of a finished run (PowerPoint is not needed)")
+    d.add_argument("run_id")
+    d.add_argument("--table", action="append", required=True, metavar="KIND[:COLUMN[:OTHER]]",
+                   help="repeat for each table: frequencies:region, describe, crosstab:region:channel, groups:region:amount "
+                        "(group by region, compare amount), months:date or months:date:amount, correlation")
+    d.add_argument("--weight", help="column of weights to weight every table with")
+    d.add_argument("--design", help="your own .pptx whose design to use (its slides are kept in front)")
+    d.add_argument("--language", choices=["en", "uk"], default="en")
+    d.add_argument("-o", "--out", help="file to write (default: <run_id>.pptx in the run's folder)")
+
     sub.add_parser("verify-audit", help="check the audit log hash chain")
     sub.add_parser("policies", help="show the policy tiers")
     return p
@@ -154,6 +165,8 @@ def main(argv=None):
             n, size = generate(args.out, mb=None if args.rows else (args.mb or 5), rows=args.rows, bad_percent=args.bad_percent, seed=args.seed)
             print(f"wrote {n:,} rows, {size / 1024 ** 2:.1f} MB of fake data -> {args.out}")
             return 0
+        if args.cmd == "deck":
+            return _cmd_deck(args)
         if args.cmd in ("review", "app"):
             return _cmd_review(args)
         if args.cmd == "map":
@@ -198,6 +211,31 @@ def main(argv=None):
     except DataPipeError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+
+
+def _cmd_deck(args):
+    from . import deck
+    run = Path(args.workdir) / "runs" / args.run_id
+    if not re.fullmatch(r"[0-9]{8}T[0-9]{6}Z-[0-9a-f]{6}", args.run_id) or not (run / "result.json").is_file():
+        print("error: there is no such run in this work folder", file=sys.stderr)
+        return 1
+    specs = []
+    for text in args.table:
+        kind, *names = text.split(":", 2)
+        spec = {"kind": kind, "weight": args.weight}
+        if kind == "groups" and len(names) == 2:
+            spec.update(column=names[0], value=names[1])
+        elif kind == "months":
+            spec.update(column=names[0] if names else None, value=names[1] if len(names) > 1 else None)
+        else:
+            spec.update(column=names[0] if names else None, by=names[1] if len(names) > 1 else None)
+        specs.append(spec)
+    doc = json.loads((run / "result.json").read_text(encoding="utf-8"))
+    design = Path(args.design).read_bytes() if args.design else None
+    out = Path(args.out) if args.out else run / f"{args.run_id}.pptx"
+    out.write_bytes(deck.from_run(run, doc, specs, language=args.language, template=design))
+    print(f"presentation: {out}")
+    return 0
 
 
 def _cmd_map(args):

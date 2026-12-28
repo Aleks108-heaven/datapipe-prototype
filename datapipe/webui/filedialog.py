@@ -10,7 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-PATTERNS = ("*.csv", "*.tsv", "*.xlsx", "*.xlsm", "*.jsonl", "*.json", "*.sql")
+PATTERNS = ("*.csv", "*.tsv", "*.xlsx", "*.xlsm", "*.sav", "*.zsav", "*.jsonl", "*.json", "*.sql")
 TITLE = "Choose a data, schema or metrics file"
 
 

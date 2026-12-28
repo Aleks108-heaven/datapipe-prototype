@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .errors import IngestError
 
+SAV_SUFFIXES = (".sav", ".zsav")                # SPSS data files
 XLSX_SUFFIXES = (".xlsx", ".xlsm")           # .xlsm: the same format with macros in it; they are never run or even looked at
 SQL_TIMEOUT_SECONDS = 10
 SQL_MAX_DB_BYTES = 512 * 1024 * 1024          # what a dump may store in the sandbox database
@@ -33,6 +34,8 @@ class RawTable:
     warnings: list = field(default_factory=list)
     source_sha256: str = ""
     source_bytes: int = 0
+    labels: dict = field(default_factory=dict)      # SPSS only: {column: {"label": question, "values": {code: words}}}
+    weight: str = None                              # SPSS only: the column the file names as its weights
 
 
 @dataclass
@@ -91,6 +94,13 @@ def read_source(path, *, max_bytes, fmt=None, encoding=None, delimiter=None,
         tbl.source_sha256 = hashlib.sha256(data).hexdigest()
         tbl.source_bytes = size
         return tbl
+    if fmt == "sav" or (fmt is None and path.suffix.lower() in SAV_SUFFIXES):
+        from .sav import parse_sav
+        tbl = parse_sav(data, max_memory_bytes=max_memory_bytes)
+        _check_memory(len(tbl.rows) + len(tbl.structural_issues), len(tbl.columns), max_memory_bytes)
+        tbl.source_sha256 = hashlib.sha256(data).hexdigest()
+        tbl.source_bytes = size
+        return tbl
     has_nul = b"\x00" in data
     kind = binary_kind(data[:16], has_nul)
     if kind:
@@ -143,6 +153,8 @@ _SIGNATURES = (
     (b"PK\x05\x06", _COMPRESSED), (b"\xfd7zXZ\x00", _COMPRESSED), (b"\x28\xb5\x2f\xfd", _COMPRESSED), (b"7z\xbc\xaf\x27\x1c", _COMPRESSED),
     (b"Rar!\x1a\x07", _COMPRESSED),
     (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", "this is an old Excel or Word file (.xls, .doc), not a text file; in Excel use Save As, CSV UTF-8"),
+    (b"$FL2", "this is an SPSS data file, not a text file; give it its .sav ending back"),
+    (b"$FL3", "this is a compressed SPSS data file, not a text file; give it its .zsav ending back"),
     (b"SQLite format 3\x00", "this is a SQLite database file, not an SQL text dump; make a dump with: sqlite3 your.db .dump > dump.sql, and choose that"),
     (b"\x89PNG", "this is an image, not a table of data"), (b"\xff\xd8\xff", "this is an image, not a table of data"),
 )

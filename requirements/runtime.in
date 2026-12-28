@@ -1,4 +1,5 @@
-# What a person who uses the launchers installs: the program's two dependencies, and setuptools to build the program itself from its source.
+# What a person who uses the launchers installs: the program's three dependencies, and setuptools to build the program itself from its source.
 duckdb>=2.0.1,<3
 openpyxl>=3.1.5,<4
+python-pptx>=1.0.2,<2
 setuptools>=68

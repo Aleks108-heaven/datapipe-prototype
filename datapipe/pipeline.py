@@ -191,6 +191,15 @@ def run_pipeline(input_path, *, workdir, policy_name, schema_path=None, analysis
                 return finish("BLOCKED", [f"unexpected columns not in schema (schema drift): {extra}"])
             doc["warnings"].append(f"columns not in schema were ignored: {extra}")
 
+        # ---- what an SPSS file says about its columns: the questions, the words behind codes, the weights. Never for personal columns.
+        table_read = getattr(backend, "tbl", None)
+        if table_read is not None and (table_read.labels or table_read.weight):
+            shown = [c for c in schema.columns if not c.pii]
+            labels = {c.name: table_read.labels[c.src] for c in shown if c.src in table_read.labels}
+            if labels:
+                doc["labels"] = labels
+            doc["weight_column"] = next((c.name for c in shown if c.src == table_read.weight), None)
+
         # ---- validate
         vr = backend.validate(schema)
         counts = {"rows_total": vr.rows_total, "valid": vr.n_valid,
