@@ -245,6 +245,36 @@ def test_real_server_messages_are_translated_end_to_end(app, tmp_path, fake):
         browser.close()
 
 
+def test_messages_that_say_where_a_file_is_damaged_are_translated(app, tmp_path):
+    """The sentences are made by the readers themselves, so a changed wording cannot slip past the Ukrainian table."""
+    pytest.importorskip("playwright.sync_api")
+    from playwright.sync_api import sync_playwright
+    from datapipe.errors import IngestError
+    from datapipe.ingest import encoding_message, nul_message, read_source
+    from test_xlsx import with_sheet
+
+    messages = [nul_message([b"a\n\x00"]), encoding_message([b"a\n\x98"], None)]
+    for change in (lambda x: x.replace(b"<v>1</v>", b"<v>x</v>"), lambda x: x.replace(b"<sheetData>", b"<sheetData<"),
+                   lambda x: x.replace(b"<v>1</v></c>", b"</c>").replace(b'<c r="A2" t="n">', b'<c r="A2"><f>1+0</f>')):
+        with pytest.raises(IngestError) as caught:
+            read_source(with_sheet(tmp_path, change), max_bytes=10**7)
+        messages.append(str(caught.value))
+    assert "line 2" in messages[0] and "line 2" in messages[1] and "cell A2" in messages[2] and "B2" not in messages[3] and "A2 on the sheet" in messages[4]
+    Client(app).login().json("POST", "/api/settings", {"language": "uk"})
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(args=["--no-sandbox"])
+        except Exception as exc:
+            pytest.skip(f"Chromium not available: {exc}")
+        page = browser.new_page()
+        page.add_init_script("window.__i18nTest = true;")
+        page.goto(f"http://127.0.0.1:{app.port}/?t={TOKEN}&go=run")
+        page.wait_for_selector("#run-file")
+        for message, translated in zip(messages, page.evaluate("(msgs) => msgs.map(s => window.__i18n.tm(s))", messages)):
+            assert translated != message and CYRILLIC.search(translated) and not PLACEHOLDER.search(translated), (message, translated)
+        browser.close()
+
+
 # ---------------------------------------------------------------- the browser
 ENGLISH = re.compile(r"\b(the|and|is|are|of|for|with|your|this|that|you|not|from|will|was|were|has|have)\b", re.I)
 STRIP = ("<your-file>", "<analysis.json>", "C:\\Users\\you\\file.csv")      # placeholders and an example path inside a sentence

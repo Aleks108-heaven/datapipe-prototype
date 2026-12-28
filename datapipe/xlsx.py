@@ -14,6 +14,7 @@ import re
 import threading
 import time as clock
 import zipfile
+import zlib
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from xml.parsers import expat
@@ -28,6 +29,7 @@ MAX_SHEET_ROWS, MAX_SHEET_COLUMNS = 1_048_576, 16_384          # what Excel itse
 MAX_SHEET_CELLS = 100_000_000                 # cells in the file plus the gaps up to the last filled one in each row
 MAX_ROW_BYTES = 64 * 1024 ** 2                # text of one row, and the most the XML reader may be given without finishing anything
 MAX_CELL_CHARS = 1_000_000                    # Excel itself stops at 32,767
+MAX_NUMBER_CHARS = 100                        # Excel writes a number in about two dozen; thousands of digits are only there to fill memory
 MAX_READ_SECONDS = 600
 HEADER_SECONDS = 60                           # the look at the column names that the page asks for while a form is being filled in
 _HEADER_LOCK = threading.Lock()               # one at a time: each holds a whole workbook
@@ -36,7 +38,7 @@ TOO_LARGE = "this workbook is too large to read once unpacked; save the sheet as
 TOO_SPREAD = ("this sheet claims more rows or cells than a table can have (a few cells very far from the rest do this); delete the empty rows "
               "and columns, save the workbook, and try again, or save the sheet as CSV UTF-8")
 _OLD_OFFICE = bytes.fromhex("d0cf11e0 a1b11ae1")     # how every file of the old Office formats (and an encrypted workbook) begins
-_REF = re.compile(r"([A-Z]{1,3})[0-9]+")
+_REF = re.compile(r"([A-Z]{1,3})[0-9]{1,7}")
 
 
 class _Error(str):
@@ -146,12 +148,13 @@ class _Book:
         _stream(self.zip, "xl/workbook.xml", start, limit=MAX_LIST_BYTES, deadline=self.deadline)
 
     def _strings(self, part, limit):
-        strings, pieces, inside, phonetic = [], [], False, False
+        strings, pieces, inside, phonetic, length = [], [], False, False, 0
 
         def start(tag, _):
-            nonlocal inside, phonetic
+            nonlocal inside, phonetic, length
             if tag == "si":
                 pieces.clear()
+                length = 0
             elif tag == "rPh":                             # the reading aid of East Asian text, not part of the value
                 phonetic = True
             elif tag == "t":
@@ -166,7 +169,15 @@ class _Book:
             elif tag == "si":
                 strings.append("".join(pieces).replace("x005F_", ""))
 
-        _stream(self.zip, part, start, end, lambda data: pieces.append(data) if inside else None, limit=limit, deadline=self.deadline)
+        def data(text):
+            nonlocal length
+            if inside:
+                length += len(text)
+                if length > MAX_CELL_CHARS:
+                    raise IngestError(TOO_LARGE)
+                pieces.append(text)
+
+        _stream(self.zip, part, start, end, data, limit=limit, deadline=self.deadline)
         return strings
 
     def _formats(self, part, limit):
@@ -211,6 +222,8 @@ class _Book:
             return raw
         if kind == "d":
             return datetime.fromisoformat(raw.rstrip("Z"))
+        if len(raw) > MAX_NUMBER_CHARS:
+            raise ValueError("a number with more digits than a spreadsheet writes")
         number = float(raw) if any(c in raw for c in ".eEnN") else int(raw)
         if isinstance(number, float) and not (-1e308 < number < 1e308):
             return _ERROR
@@ -227,13 +240,17 @@ class _Book:
         Returns (how many formulas have no saved result, the first such cell). A formula whose result is an empty text was calculated: Excel
         saves it as a text cell with an empty value."""
         previous, total, uncalculated, first = 0, 0, 0, None
+        reached = None                                      # the last cell begun: says where to look when the sheet is damaged
+        title = next((name for name, p, _ in self.sheets if p == part), "")[:60]
         row, cell, buffer = None, None, None               # cell: [reference, column, type, style, formula?, value?, {"v": [...], "t": [...]}]
         held = in_cell = 0                                  # characters of the row and of the cell, counted as they arrive
-        inline = 0                                          # characters of texts written into the sheet itself: each cell holds its own copy
+        texts_held = 0                                      # characters of text in the cells so far, counted for every cell that shows it
+        # A workbook stores a repeated text once, but the table, the copies made while cleaning it and clean.csv hold it for every cell
+        text_budget = MAX_UNPACKED_BYTES if self.memory is None else self.memory // 8
         phonetic = False
 
         def start(tag, attributes):
-            nonlocal previous, row, cell, buffer, held, in_cell, phonetic
+            nonlocal previous, row, cell, buffer, held, in_cell, phonetic, reached
             if tag == "row":
                 if row is not None:
                     raise IngestError(NOT_A_WORKBOOK)
@@ -257,6 +274,7 @@ class _Book:
                 if column >= MAX_SHEET_COLUMNS or row["cells"] > MAX_SHEET_COLUMNS:
                     raise IngestError(TOO_SPREAD)
                 in_cell = 0
+                reached = ref
                 cell = [ref or "?", column, attributes.get("t", "n"), int(attributes.get("s", 0)), False, False, {"v": [], "t": []}]
             elif cell is not None:
                 if tag == "f":
@@ -269,15 +287,15 @@ class _Book:
                     buffer = cell[6]["t"]
 
         def data(text):
-            nonlocal held, in_cell, inline
+            nonlocal held, in_cell
             if buffer is not None:
-                held, in_cell, inline = held + len(text), in_cell + len(text), inline + len(text)
-                if held > MAX_ROW_BYTES or in_cell > MAX_CELL_CHARS or self.memory is not None and inline > self.memory // 4:
+                held, in_cell = held + len(text), in_cell + len(text)
+                if held > MAX_ROW_BYTES or in_cell > MAX_CELL_CHARS:
                     raise IngestError(TOO_LARGE)
                 buffer.append(text)
 
         def end(tag):
-            nonlocal row, cell, buffer, total, uncalculated, first, phonetic
+            nonlocal row, cell, buffer, total, uncalculated, first, phonetic, texts_held
             if tag in ("v", "t"):
                 buffer = None
             elif tag == "rPh":
@@ -289,6 +307,10 @@ class _Book:
                     uncalculated, first = uncalculated + 1, first or ref
                 value = self._cell(kind, style, raw, "".join(texts["t"]).replace("x005F_", ""))
                 if value is not None and value != "":
+                    if isinstance(value, str) and value is not _ERROR:
+                        texts_held += len(value)
+                        if texts_held > text_budget:
+                            raise IngestError(TOO_LARGE)
                     row["values"][column] = value
                     if value is _ERROR:
                         row["errors"].add(column)
@@ -309,8 +331,11 @@ class _Book:
             _stream(self.zip, part, start, end, data, limit=MAX_UNPACKED_BYTES, deadline=self.deadline)
         except (IngestError, _Enough):
             raise
-        except Exception as exc:
+        except (zipfile.BadZipFile, zlib.error, EOFError) as exc:        # the stored bytes are damaged: no cell to point at
             raise IngestError(f"this Excel sheet could not be read ({type(exc).__name__}); open it in Excel, save it again, and retry")
+        except Exception as exc:
+            where = f" at or just after cell {reached}" if reached else ""
+            raise IngestError(f"the sheet {title!r} could not be read{where} ({type(exc).__name__}); open it in Excel, save it again, and retry")
         return uncalculated, first
 
     def choose(self, wanted, warnings):
@@ -388,7 +413,7 @@ def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
             issues.append((n, f"expected {width} fields, found {len(values)}"))
             return
         if errors:
-            issues.append((n, f"the cell in column {header[min(errors)]!r} holds an Excel error instead of a value"))
+            issues.append((n, f"the cell in column {header[min(errors)][:80]!r} holds an Excel error instead of a value"))     # repeated per row
             return
         clean = [v.strip() if isinstance(v, str) else v for v in values]
         if any(isinstance(a, str) and a != b for a, b in zip(values, clean)):
@@ -409,8 +434,9 @@ def parse_xlsx(data, sheet=None, max_memory_bytes=None) -> RawTable:
                     failed.append(exc)
 
         uncalculated, first = book.rows(part, checked)
+        title = next(name for name, p, _ in book.sheets if p == part)[:60]
     if uncalculated:
-        raise IngestError(f"{uncalculated} cell(s) hold a formula whose result was never saved (the first is {first}); "
+        raise IngestError(f"{uncalculated} cell(s) hold a formula whose result was never saved (the first is {first} on the sheet {title!r}); "
                           "open the workbook in Excel, save it, and try again")
     if failed:
         raise failed[0]

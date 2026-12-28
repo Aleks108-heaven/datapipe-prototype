@@ -4,14 +4,15 @@ rem The first start installs datapipe into its own folder, %USERPROFILE%\datapip
 rem That folder is set up again when Python was updated and the old one no longer runs. Newest version:  Start-datapipe.cmd update
 rem Nothing is run from the folder this file happens to lie in (a Downloads folder may hold a file named like a program or a module).
 setlocal
+rem before anything is run: Windows would otherwise look for programs in the folder this file lies in first
+set "NoDefaultCurrentDirectoryInExePath=1"
+set "PYTHONSAFEPATH=1"
 set "HERE=%~dp0"
 rem is this file inside a copy of datapipe? A file named pyproject.toml above a downloaded launcher may belong to anything.
 set "COPY="
 for %%D in ("%HERE%.") do if /i "%%~nxD"=="launchers" if exist "%HERE%..\requirements\runtime.txt" (
-  findstr /b /c:"name = \"datapipe\"" "%HERE%..\pyproject.toml" >nul 2>nul && set "COPY=1"
+  "%SystemRoot%\System32\findstr.exe" /b /c:"name = \"datapipe\"" "%HERE%..\pyproject.toml" >nul 2>nul && set "COPY=1"
 )
-set "NoDefaultCurrentDirectoryInExePath=1"
-set "PYTHONSAFEPATH=1"
 set "ROOT=%USERPROFILE%\datapipe"
 set "ENV=%ROOT%\program"
 set "RUN=%ENV%\Scripts\python.exe"
