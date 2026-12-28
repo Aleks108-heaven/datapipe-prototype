@@ -58,7 +58,10 @@ def _nested_unbounded_repeat(pattern):
         return walk(_sre_parse.parse(pattern))
     except Exception:                 # unknown parser internals: do not block the schema
         return False
-PII_HINT_RE = re.compile(r"(e-?mail|phone|mobile|ssn|passport|birth|dob|address|iban|card|salary|name)", re.I)
+PII_HINT_RE = re.compile(r"(e-?mail|phone|mobile|ssn|passport|birth|dob|address|iban|card|salary|name"
+                         # Ukrainian, then Russian: name, surname, patronymic, full name, mail, telephone, address, birth, passport, tax number, pay, card
+                         r"|\bім.?я|прізвищ|по.?батьков|\bпіб\b|пошт|телефон|\bтел\b|адрес|народж|паспорт|\bіпн\b|рнокпп|зарплат|картк"
+                         r"|\bимя|фамили|отчеств|\bфио\b|почт|рожден|\bинн\b|\bкарт[аы]\b)", re.I)
 _TOP_KEYS = {"name", "version", "null_tokens", "columns", "provenance"}
 _COL_KEYS = {"name", "type", "source", "required", "unique", "pii", "min", "max", "scale",
              "format", "pattern", "max_length", "allowed", "description"}
@@ -237,8 +240,20 @@ def _check_column_types(name, raw):
 
 
 # ------------------------------------------------------------------ inference
+# Cyrillic column names are spelled in Latin letters (Ukraine's official 2010 table, plus the letters only Russian has). Dropping them, as every other
+# non-ASCII letter is dropped, turned a whole survey into col, col_2, col_3.
+_CYRILLIC = str.maketrans(dict(zip("абвгґдезиіїйклмнопрстуфыэё", "abvhgdezyiiiklmnoprstufyee"))
+                          | {"є": "ie", "ж": "zh", "х": "kh", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "shch", "ю": "iu", "я": "ia", "ь": "", "ъ": ""})
+_HAS_CYRILLIC = re.compile("[а-яёєіїґ]")
+
+
 def _sanitize(name, taken):
     # ASCII only, because the schema loader requires it; the real header is kept in the column's 'source' key
+    lower = name.lower()
+    if _HAS_CYRILLIC.search(lower):
+        for apostrophe in ("'", chr(0x2019), chr(0x02BC)):        # the one inside a word such as ім'я is not written in Latin letters
+            lower = lower.replace(apostrophe, "")
+        name = lower.translate(_CYRILLIC)
     plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii")
     base = re.sub(r"[^0-9A-Za-z]+", "_", plain).strip("_").lower() or "col"
     if base[0].isdigit():
@@ -342,6 +357,57 @@ def infer_schema(table, name="inferred") -> Schema:
             inf.add(r.get(src))
         inferrers.append(inf)
     return schema_from_inferrers(table.columns, inferrers, name)
+
+
+# ------------------------------------------------------------------ drafting (inference that a person will review)
+MOSTLY = 0.8                  # this share of a column's values must fit a type before the ones that do not are called suspicious
+MOSTLY_MIN = 3                # ... and at least this many values, so that one number among three words proves nothing
+MAX_NAMED_ROWS = 5
+_LEADING_ZERO = re.compile(r"[+-]?0[0-9]+")
+
+
+def draft_schema(table, name="inferred"):
+    """(Schema, [finding per column]). Like infer_schema, but made for a person who is going to look at it: a column where almost every value
+    is a number and a few are not ("thirty" among ages) is drafted as a number and the misfits are named, instead of quietly becoming text,
+    which accepts anything. infer_schema itself stays strict-to-the-data: it is also used without a review, where a guess must not cost rows.
+
+    A finding holds counts and row numbers, never values."""
+    schema = infer_schema(table, name)
+    findings = []
+    for col, src in zip(schema.columns, table.columns):
+        blank_rows, filled = [], []
+        for n, row in zip(table.row_numbers, table.rows):
+            v = row.get(src)
+            v = v.strip() if isinstance(v, str) else v
+            if v is None or v == "":
+                blank_rows.append(n)
+            else:
+                filled.append((n, v))
+        misfits = []
+        if col.type == "string":
+            nearly = _nearly_typed(filled)
+            if nearly:
+                col.type, misfits = nearly
+        findings.append({"name": col.name, "source": src, "type": col.type, "required": col.required, "pii": col.pii, "unique": col.unique,
+                         "rows": len(table.rows), "blanks": len(blank_rows), "blank_rows": blank_rows[:MAX_NAMED_ROWS],
+                         "misfits": len(misfits), "misfit_rows": misfits[:MAX_NAMED_ROWS]})
+    return schema, findings
+
+
+def _nearly_typed(filled):
+    """(type, rows that do not fit it) when almost every value fits one type, else None. Identifiers stay text: a value such as '007' among
+    the misfits means the column is a code, not a quantity."""
+    best = None
+    for type_, fits in ColumnInferrer._TESTS:
+        misfits = [(n, v) for n, v in filled if not fits(v)]
+        good = len(filled) - len(misfits)
+        if good < MOSTLY_MIN or good < MOSTLY * len(filled):
+            continue
+        if type_ in ("integer", "decimal") and any(isinstance(v, str) and _LEADING_ZERO.fullmatch(v) for _, v in misfits):
+            continue
+        if best is None or len(misfits) < len(best[1]):          # on a tie the earlier, narrower type wins (integer before decimal)
+            best = (type_, [n for n, _ in misfits])
+    return best
 
 
 # ------------------------------------------------------------------ drift

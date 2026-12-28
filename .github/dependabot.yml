@@ -14,7 +14,9 @@ updates:
         patterns: ["*"]
     commit-message:
       prefix: "ci"
-  - package-ecosystem: pip
+  # "uv", not "pip": the lock files are made with `uv pip compile --universal`, and only the uv updater repeats those options. The pip one
+  # rewrote them for Linux alone, which dropped the packages Windows and macOS need (October 2026).
+  - package-ecosystem: uv
     directory: /requirements
     schedule:
       interval: weekly

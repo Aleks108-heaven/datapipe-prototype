@@ -8,7 +8,13 @@ dynamic = ["version"]
 description = "Prototype: policy-driven, auditable pipeline for CSV/JSON/JSONL/SQL-dump data"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["duckdb>=1.0,<2"]       # a new major version may change SQL behaviour: it is tried (Dependabot + CI) before it is allowed
+dependencies = [
+    # DuckDB 2 ships one build for Python 3.12 and every later version (cp312-abi3), so a new Python never means "install a C++ compiler".
+    # Keep this range the same as in requirements/*.in (tests/test_requirements.py checks): when they differ, pip on a new Python falls back to
+    # an old DuckDB without a ready build for it and tries to compile that. A new MAJOR version may change SQL behaviour: CI tries it first.
+    "duckdb>=2.0.1,<3",
+    "openpyxl>=3.1.5,<4",         # reads .xlsx (pure Python)
+]
 
 [project.optional-dependencies]
 test = ["pytest", "playwright"]

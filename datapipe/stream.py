@@ -25,9 +25,9 @@ from pathlib import Path
 
 import duckdb
 
-from .analyze import MEMORY_LIMIT, PyStats, _sql_literal, analyze_loaded, append_rows, create_table, engine_columns, lock_engine
+from .analyze import PyStats, analyze_loaded, append_rows, create_table, engine_columns, lock_engine, open_engine
 from .errors import DataPipeError, IngestError
-from .ingest import ENCODING_MESSAGE, NUL_MESSAGE, ScanInfo, binary_kind, check_header, sniff_delimiter, trimmed_warning
+from .ingest import ENCODING_MESSAGE, ScanInfo, binary_kind, check_header, encoding_message, nul_message, sniff_delimiter, trimmed_warning
 from .outputs import clean_cell, file_sha256, write_quarantine_files
 from .schema import ColumnInferrer, schema_from_inferrers
 from .validate import MASK, Issue, Quarantined, Validated, duplicate_issue, validate_row
@@ -42,6 +42,7 @@ class _HashingRaw(io.RawIOBase):
 
     def __init__(self, path):
         super().__init__()
+        self.path = path
         self._fh = open(path, "rb", buffering=0)
         self.sha = hashlib.sha256()
         self.bytes = 0
@@ -59,7 +60,7 @@ class _HashingRaw(io.RawIOBase):
                 if kind:
                     raise IngestError(kind)
             if has_nul:
-                raise IngestError(NUL_MESSAGE)
+                raise IngestError(nul_message(_chunks(self.path)))
             self.sha.update(data)
             self.bytes += n
         return n
@@ -67,6 +68,13 @@ class _HashingRaw(io.RawIOBase):
     def close(self):
         self._fh.close()
         super().close()
+
+
+def _chunks(path):
+    """The file again, in pieces: only to say on which line it cannot be read."""
+    with open(path, "rb") as fh:
+        while block := fh.read(1024 * 1024):
+            yield block
 
 
 def _first_line(path, encoding):
@@ -121,7 +129,7 @@ class CsvReader:
         except csv.Error as exc:
             raise IngestError(f"malformed CSV header: {exc}")
         except UnicodeDecodeError:
-            raise IngestError(ENCODING_MESSAGE)
+            raise IngestError(encoding_message(_chunks(self.path), self.encoding))
         self.header, self.trimmed = check_header(header)
 
     def records(self):
@@ -136,7 +144,7 @@ class CsvReader:
         except csv.Error as exc:
             raise IngestError(f"malformed CSV near record {n + 1}: {exc}")
         except UnicodeDecodeError:
-            raise IngestError(ENCODING_MESSAGE)
+            raise IngestError(encoding_message(_chunks(self.path), self.encoding))
 
     @property
     def sha256(self):
@@ -292,9 +300,7 @@ class StreamBackend:
         present, null_tokens = set(header), set(schema.null_tokens)
         engine_cols = engine_columns(schema, policy)
 
-        con = self._con = duckdb.connect(str(self._db))
-        con.execute(f"SET memory_limit='{MEMORY_LIMIT}'")
-        con.execute(f"SET temp_directory={_sql_literal(self._db_tmp.as_posix())}")
+        con = self._con = open_engine(self._db, self._db_tmp)
         create_table(con, engine_cols)
         dups, firsts = self._find_duplicates(con, schema, [c for c in schema.columns if c.unique])
 

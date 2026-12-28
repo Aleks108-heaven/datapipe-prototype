@@ -22,21 +22,21 @@ from pathlib import Path
 from ..analyze import AnalysisError, _check_single_select, _run_query, build_engine, load_analysis
 from ..errors import AuditError, DataPipeError
 from ..identity import clean_name
-from ..ingest import read_source
+from ..ingest import XLSX_SUFFIXES, read_source
 from ..audit import AuditLog, default_actor
 from ..llm.heuristic import HeuristicProvider
 from ..mapping import propose_mapping
-from ..pipeline import RUN_ID_RE, STREAM_AUTO_BYTES, _formula_risk, run_pipeline
+from ..pipeline import RUN_ID_RE, STREAM_AUTO_BYTES, _formula_risk, run_pipeline, signoff
 from ..policy import POLICIES, get_policy
-from ..schema import infer_schema, load_schema
-from . import filedialog
+from ..schema import draft_schema, load_schema, schema_from_dict
+from . import filedialog, workbook
 from .service import ApiError
 from .settings import SettingsStore
 
 MAX_METRIC_CHECKS = 12              # metrics files tested against the chosen schema before a run
 MAX_PICKED = 20                    # files the person chose from anywhere that the app remembers, newest first
 RECENT_FILE = "recent-files.json"  # in the work folder: just the paths, so the list is still there after a restart
-DATA_SUFFIXES = {".csv", ".tsv", ".jsonl", ".json", ".sql"}
+DATA_SUFFIXES = {".csv", ".tsv", ".jsonl", ".json", ".sql", *XLSX_SUFFIXES}
 DOWNLOADS = {"clean.csv": "text/csv; charset=utf-8", "quarantine.csv": "text/csv; charset=utf-8",
              "report.md": "text/markdown; charset=utf-8", "result.json": "application/json; charset=utf-8",
              "issues.json": "application/json; charset=utf-8"}
@@ -152,9 +152,11 @@ class RunService:
             nonlocal count
             if path.is_symlink() or not path.is_file() or path.suffix.lower() not in DATA_SUFFIXES:
                 return
+            if path.name.startswith("~$"):                     # Excel's lock file, there while the workbook of the same name is open
+                return
             count += 1
             st = path.stat()
-            item = {"id": hashlib.sha256(str(path).encode()).hexdigest()[:16], "name": path.name, "where": where,
+            item = {"id": self._id_of(path), "name": path.name, "where": where,
                     "size": _rel_size(st.st_size), "bytes": st.st_size, "_path": path,
                     "chosen": chosen, "folder": (path.parent.name or str(path.parent)) if chosen else ""}
             kind = _kind_of_json(path) if path.suffix.lower() == ".json" else None
@@ -279,7 +281,7 @@ class RunService:
             except (OSError, ValueError):
                 continue
             out.append({"run_id": run.name, "status": doc.get("status"), "file": (doc.get("source") or {}).get("name"),
-                        "counts": doc.get("counts")})
+                        "counts": doc.get("counts"), "signoff": self._signoff_of(run)})
         return out
 
     def result(self, run_id):
@@ -301,7 +303,35 @@ class RunService:
                 "policy": (doc.get("policy") or {}).get("name"), "actor": doc.get("actor"),
                 "outputs": doc.get("outputs"), "metrics": metrics, "results_sha256": doc.get("results_sha256"),
                 "reconciliation": {"checks": recon.get("checks"), "mismatches": len(recon.get("mismatches") or [])},
-                "files": files, "folder": str(run)}
+                "files": files, "excel": workbook.possible(run), "folder": str(run), "signoff": self._signoff_of(run), "profile": (doc.get("results") or {}).get("profile")}
+
+    @staticmethod
+    def _signoff_of(run):
+        """Who signed this run off and when, or None."""
+        try:
+            doc = json.loads((run / "signoff.json").read_text(encoding="utf-8"))
+            return {"reviewer": str(doc["reviewer"]), "ts": str(doc["ts"]), "note": str(doc.get("note", ""))}
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def sign_off(self, payload, fixed_reviewer=None):
+        """What `datapipe signoff` does, for a person who has only this page: the same function, so the same rules (a different person than the
+        one who ran it, unchanged results, once per run) and the same audit record."""
+        run_id = payload.get("run") if isinstance(payload, dict) else None
+        if not isinstance(run_id, str) or not RUN_ID_RE.match(run_id):
+            raise ApiError(404, "run not found")
+        reviewer, note = fixed_reviewer or payload.get("reviewer"), payload.get("note", "")
+        if not isinstance(reviewer, str) or not clean_name(reviewer) or len(reviewer) > 80:
+            raise ApiError(400, "enter your name (1-80 characters)")
+        if not isinstance(note, str) or len(note) > 500:
+            raise ApiError(400, "the note must be text of at most 500 characters")
+        try:
+            signoff(self.workdir, run_id, reviewer, note)
+        except AuditError as exc:
+            raise ApiError(500, str(exc)[:300])
+        except DataPipeError as exc:
+            raise ApiError(409, str(exc)[:300])
+        return {"signoff": self._signoff_of(self._runs_dir() / run_id)}
 
     def preview(self, run_id):
         """The first rows of the cleaned data, to look at on the page. Only the start of the file is read (it can be gigabytes), cells
@@ -355,7 +385,7 @@ class RunService:
         """The file name a download is offered under (it goes into a response header). It is built only from names this app holds: the run's
         folder name as the file system lists it, and either the fixed table of downloadable files or the metric names that run recorded. The
         text of the request is only ever used to FIND one of those, never copied into the name, so no request can put its own characters there.
-        kind: "file" (a name from DOWNLOADS), "metric" (one metric as CSV) or "zip" (all metrics)."""
+        kind: "file" (a name from DOWNLOADS), "metric" (one metric as CSV), "zip" (all metrics) or "excel" (the whole result as a workbook)."""
         runs = self._runs_dir()
         run = next((entry.name for entry in (runs.iterdir() if runs.is_dir() else ())
                     if RUN_ID_RE.match(entry.name) and entry.name == run_id and entry.is_dir() and not entry.is_symlink()), None)
@@ -363,6 +393,8 @@ class RunService:
             raise ApiError(404, "run not found")
         if kind == "zip":
             return f"{run}-metrics.zip"
+        if kind == "excel":
+            return f"{run}-result.xlsx"
         if kind == "file":
             own = next((key for key in DOWNLOADS if key == name), None)
             if own is not None:
@@ -418,6 +450,19 @@ class RunService:
                 z.writestr(f"{re.sub(r'[^A-Za-z0-9_-]+', '_', name)[:80]}.csv", self._csv_bytes(metric))
         return out.getvalue()
 
+    def excel(self, run_id):
+        if not RUN_ID_RE.match(run_id or ""):
+            raise ApiError(404, "run not found")
+        run = self._runs_dir() / run_id
+        if (run / "clean.csv").is_symlink() or not workbook.possible(run):
+            raise ApiError(404, "this run has no cleaned data, or too much of it for an Excel file")
+        try:
+            return workbook.build(run)
+        except workbook.TooBig as exc:
+            raise ApiError(409, str(exc))
+        except (OSError, ValueError, csv.Error):
+            raise ApiError(409, "the Excel file could not be made from this run")
+
     # ------------------------------------------------------------ starting
     def busy(self):
         """Is there work that stopping the program would cut off (a run, or a mapping proposal being made)?"""
@@ -471,7 +516,14 @@ class RunService:
     # ------------------------------------------------------------ does this schema fit this file?
     @staticmethod
     def _header(path):
-        """Column names of a CSV/TSV file from its first line only (cheap even for a 1 GB file); None for other formats."""
+        """Column names of a CSV/TSV file from its first line only (cheap even for a 1 GB file), or of an Excel sheet; None for other formats."""
+        if path.suffix.lower() in XLSX_SUFFIXES:
+            from ..xlsx import read_header
+            low = get_policy("low")
+            try:
+                return read_header(path, max_bytes=low.max_file_bytes, max_memory_bytes=low.max_memory_bytes)
+            except (OSError, DataPipeError):
+                return None                                    # the run itself says what is wrong with the file
         if path.suffix.lower() not in (".csv", ".tsv"):
             return None
         try:
@@ -596,14 +648,69 @@ class RunService:
         low = get_policy("low")
         try:
             tbl = read_source(file, max_bytes=low.max_file_bytes, max_memory_bytes=low.max_memory_bytes)
-            schema = infer_schema(tbl, file.stem)
+            schema, findings = draft_schema(tbl, file.stem)
         except DataPipeError as exc:
             raise ApiError(400, str(exc)[:300])
         out = self.workdir / "schemas" / f"{re.sub(r'[^A-Za-z0-9_-]+', '_', file.stem)[:60] or 'schema'}-DRAFT.json"
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(schema.to_dict(), indent=2) + "\n", encoding="utf-8")
-        return {"saved_as": str(out), "columns": len(schema.columns),
-                "note": "A draft guessed from the file. Open it, check every type, which columns are required and which are personal data, then choose it."}
+        self._write_schema(out, schema)
+        return {"saved_as": str(out), "id": self._id_of(out), "name": out.name, "columns": len(schema.columns), "findings": findings}
+
+    @staticmethod
+    def _id_of(path):
+        return hashlib.sha256(str(path).encode()).hexdigest()[:16]
+
+    @staticmethod
+    def _write_schema(path, schema):
+        """Whole or not at all: a run that starts at this moment never reads half a schema."""
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps(schema.to_dict(), indent=2) + "\n")
+                os.replace(tmp, path)
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+        except OSError as exc:
+            raise ApiError(409, f"could not save the schema: {exc.strerror or exc}")
+
+    def save_schema(self, payload):
+        """The draft after a person has looked at it on the page. Only a draft this app made itself can be changed, and only these four things
+        about its own columns; the result is a new schema file (never written over an existing one) and the draft it replaces is removed."""
+        if not isinstance(payload, dict) or not isinstance(payload.get("columns"), list):
+            raise ApiError(400, "invalid request")
+        _, schemas, _ = self._scan()
+        draft = self._pick(schemas, str(payload.get("schema", "")), "schema")
+        if draft.parent != self.workdir / "schemas" or not draft.name.endswith("-DRAFT.json"):
+            raise ApiError(400, "only a draft made on this page can be changed here")
+        try:
+            doc = load_schema(draft).to_dict()
+            by_name = {c["name"]: c for c in doc["columns"]}
+            for change in payload["columns"]:
+                col = by_name.pop(change["name"])              # each column once; an unknown or repeated name is refused below
+                col["type"] = change["type"]
+                for key in ("required", "pii", "unique"):
+                    col[key] = change[key]
+            if by_name:
+                raise KeyError
+            doc["version"] = 1
+            schema = schema_from_dict(doc)
+        except (KeyError, TypeError):
+            raise ApiError(400, "invalid request")
+        except DataPipeError as exc:
+            raise ApiError(400, str(exc)[:300])
+        stem, n = draft.name[:-len("-DRAFT.json")], 1
+        out = draft.with_name(f"{stem}-schema.json")
+        while out.exists():
+            n += 1
+            out = draft.with_name(f"{stem}-schema-{n}.json")
+        self._write_schema(out, schema)
+        try:
+            draft.unlink()
+        except OSError:
+            pass                                               # a draft that stays behind is only untidy
+        return {"id": self._id_of(out), "name": out.name, "saved_as": str(out)}
 
     # ------------------------------------------------------------ a mapping proposal, from the lists
     def create_proposal(self, payload):

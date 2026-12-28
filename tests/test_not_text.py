@@ -78,3 +78,17 @@ def test_the_header_row_of_quarantine_csv_is_neutralised_like_the_cells(write, r
         assert "\"'=HYPERLINK(" in first and ",'@SUM(1)" in first and ",'+cmd" in first and ",'-2+3" in first    # the quote that guards the cell comes first
         assert ",-5," in first and first.endswith(",normal")               # a plain number or a plain name is shown as it is
         assert ",=HYPERLINK" not in first and '"=HYPERLINK' not in first
+
+
+# ---------------------------------------------------------------- where to look in a damaged text file
+@pytest.mark.parametrize("bad, said", [(b"15000,1\x98.00", "not valid in the expected encoding (default UTF-8), first on line 15001;"),
+                                       (b"15000,1\x00.00", "NUL bytes (binary or UTF-16/32 data), the first on line 15001;")])
+@pytest.mark.parametrize("end", [b"\n", b"\r\n"])
+def test_an_unreadable_byte_is_reported_with_its_line_small_or_large(bad, said, end, run, tmp_path):
+    lines = [b"id,amount"] + [b"%d,%d.50" % (i, i % 97) for i in range(1, 20_001)]
+    lines[15_000] = bad                                                  # line 15001 of the file, past the first block that is read
+    path = tmp_path / "bad.csv"
+    path.write_bytes(end.join(lines) + end)
+    for stream in ("never", "always"):
+        reason = run(path, stream=stream).reasons[0]
+        assert said in reason, (stream, reason)
